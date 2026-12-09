@@ -23,7 +23,7 @@
 		"@sveltejs/kit": "^3.1.1",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@types/culori": "^4.0.1",
-		"@types/node": "^26.6.6",
+		"@types/node": "^26.6.11",
 		"autoprefixer": "^10.7.1",
 		"cookie": "^2.0.1",
 		"eslint": "^10.10.0",
