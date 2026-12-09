@@ -64,7 +64,7 @@
 		"mousetrap": "^1.6.5",
 		"nanoid": "^6.0.2",
 		"notyf": "^3.10.0",
-		"otplib": "^13.4.1",
+		"otplib": "^13.6.0",
 		"svelte-file-dropzone": "^2.0.9",
 		"svelte-highlight": "^7.16.2",
 		"svelte-select": "^6.0.0",
