@@ -26,16 +26,18 @@ export const handle: Handle = async ({ event, resolve }) => {
 		mongoDb = mongoClient.db(MONGO_DB ?? 'paasterv3');
 		mongoDb
 			.collection('captcha')
-			.createIndex({ created: 1 }, { expireAfterSeconds: 7200 })
+			.createIndex({ created: 1 }, { expireAfterSeconds: 7200 }, undefined)
 			.catch(() => {});
-		captchaIndexReady = mongoDb.collection('captcha').createIndex({ signature: 1 }, { unique: true });
+		captchaIndexReady = mongoDb
+			.collection('captcha')
+			.createIndex({ signature: 1 }, { unique: true }, undefined);
 		mongoDb
 			.collection('sessions')
-			.createIndex({ sessionId: 1 }, { unique: true })
+			.createIndex({ sessionId: 1 }, { unique: true }, undefined)
 			.catch(() => {});
 		mongoDb
 			.collection('sessions')
-			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined)
 			.catch(() => {});
 		mongoDb
 			.collection('pasteChunks')
@@ -43,7 +45,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			.catch(() => {});
 		mongoDb
 			.collection('pasteShare')
-			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+			.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }, undefined)
 			.catch(() => {});
 	}
 	await captchaIndexReady;

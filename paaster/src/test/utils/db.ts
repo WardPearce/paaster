@@ -15,7 +15,7 @@ export function setupTestDb(): () => Db {
 	});
 
 	beforeEach(async () => {
-		await db?.collection('captcha').createIndex({ signature: 1 }, { unique: true });
+		await db?.collection('captcha').createIndex({ signature: 1 }, { unique: true }, undefined);
 	});
 
 	afterEach(async () => {
