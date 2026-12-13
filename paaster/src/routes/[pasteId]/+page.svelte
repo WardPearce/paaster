@@ -23,7 +23,6 @@
 	import atonOneLight from 'svelte-highlight/styles/atom-one-light';
 	import { _ } from '#lib/i18n/index';
 	import Select from 'svelte-select';
-	import SvelteMarkdown from '@humanspeak/svelte-markdown';
 	import QrCode from '#lib/components/QrCode.svelte';
 	import { get } from 'svelte/store';
 	import { pasteDeletionTimes } from '#lib/client/paste';
@@ -399,8 +398,6 @@
 			}
 		}
 
-		await loadSupportedLangs();
-
 		const totalChunks = data.totalChunks;
 		if (!totalChunks) {
 			handleError(get(_)('view.invalid_format'));
@@ -418,6 +415,7 @@
 			fileKey.rawKey
 		);
 
+		const decryptedChunks: string[] = [];
 		for (let i = 0; i < totalChunks; i++) {
 			const resp = await fetch(`${data.chunksUrlBase}/${i}`);
 			if (!resp.ok) {
@@ -433,12 +431,15 @@
 			);
 
 			if (decryptedChunk) {
-				rawPaste += new TextDecoder().decode(decryptedChunk.message);
+				decryptedChunks.push(new TextDecoder().decode(decryptedChunk.message));
 			} else {
 				handleError(get(_)('view.invalid_format'));
 				return;
 			}
 		}
+		rawPaste = decryptedChunks.join('');
+
+		await loadSupportedLangs();
 
 		if (data.language) {
 			const rawLang = new TextDecoder().decode(
@@ -973,7 +974,10 @@
 			>
 				{#if showRenderedMarkdown && !$rawModeStore}
 					<div class="markdown-render p-4 sm:p-6">
-						<SvelteMarkdown source={rawPaste} />
+						{#await import('@humanspeak/svelte-markdown') then mod}
+							{@const SvelteMarkdown = mod.default}
+							<SvelteMarkdown source={rawPaste} />
+						{/await}
 					</div>
 				{:else if langImport}
 					<Highlight language={langImport} code={rawPaste} let:highlighted>
