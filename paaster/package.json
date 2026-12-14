@@ -66,7 +66,7 @@
 		"notyf": "^3.10.0",
 		"otplib": "^13.6.0",
 		"svelte-file-dropzone": "^2.0.9",
-		"svelte-highlight": "^7.16.2",
+		"svelte-highlight": "^7.27.1",
 		"svelte-select": "^6.0.0",
 		"sveltekit-rate-limiter": "^0.8.0",
 		"tailwindcss": "^4.3.5",
