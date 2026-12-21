@@ -27,7 +27,7 @@
 		"autoprefixer": "^10.7.1",
 		"cookie": "^2.0.1",
 		"eslint": "^10.10.0",
-		"eslint-config-prettier": "^10.1.8",
+		"eslint-config-prettier": "^10.2.0",
 		"eslint-plugin-svelte": "^3.22.0",
 		"globals": "^17.15.0",
 		"mongodb-memory-server": "^12.0.0",
