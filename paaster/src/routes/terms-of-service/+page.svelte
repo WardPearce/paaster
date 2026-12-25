@@ -64,8 +64,10 @@
 					<a
 						href="https://github.com/WardPearce/paaster/blob/main/LICENSE"
 						target="_blank"
-						class="text-primary hover:opacity-80">GNU Affero General Public License v3.0</a
-					>, and the source code is open-source.
+						class="text-primary hover:opacity-80"
+					>
+						GNU Affero General Public License v3.0
+					</a>, and the source code is open-source.
 				</p>
 
 				<h3 class="text-foreground mb-2 text-xl font-semibold">User Content</h3>
@@ -133,9 +135,9 @@
 				<h3 class="text-foreground mb-2 text-xl font-semibold">Contact Information</h3>
 				<p class="text-foreground/80 leading-relaxed">
 					If you have any questions, contact us at
-					<a href="mailto:wardpearce@pm.me" class="text-primary hover:opacity-80"
-						>wardpearce@pm.me</a
-					>.
+					<a href="mailto:wardpearce@pm.me" class="text-primary hover:opacity-80">
+						wardpearce@pm.me
+					</a>.
 				</p>
 			</section>
 		</Card.Content>

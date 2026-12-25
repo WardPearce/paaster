@@ -171,8 +171,9 @@
 				{/if}
 				<span
 					class="bg-foreground/5 border-border text-foreground flex aspect-square max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg border font-mono text-xl sm:text-2xl"
-					>{char}</span
 				>
+					{char}
+				</span>
 			{/each}
 		</div>
 

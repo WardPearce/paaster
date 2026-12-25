@@ -578,7 +578,8 @@
 		{#if localStored && localStored.accessKey && !$rawModeStore}
 			<Card.Root
 				class="w-full [--card-spacing:--spacing(5)] md:col-start-2 md:row-start-2 md:self-start"
-				><Card.Content class="flex flex-col gap-4">
+			>
+				<Card.Content class="flex flex-col gap-4">
 					<div class="border-border border-b pb-3">
 						<button
 							type="button"
@@ -601,9 +602,9 @@
 									id="name-paste"
 									disabled={!!pendingAction}
 								/>
-								<Button type="submit" disabled={!!pendingAction || !pasteName}
-									>{pendingAction === 'rename' ? 'Saving…' : 'Save'}</Button
-								>
+								<Button type="submit" disabled={!!pendingAction || !pasteName}>
+									{pendingAction === 'rename' ? 'Saving…' : 'Save'}
+								</Button>
 							</div>
 						</form>
 
@@ -654,13 +655,14 @@
 							{:else}
 								<Button class="w-full" onclick={setPassphrase} disabled={!!pendingAction}>
 									<KeyIcon size={16} />
-									{$_('paste_actions.passphrase.button')}</Button
-								>
+									{$_('paste_actions.passphrase.button')}
+								</Button>
 							{/if}
 
 							<Button variant="ghost" class="w-full" onclick={() => (shortcutsOpen = true)}>
-								<CommandIcon size={16} /> {$_('shortcuts')}</Button
-							>
+								<CommandIcon size={16} />
+								{$_('shortcuts')}
+							</Button>
 
 							<ConfirmPopover
 								bind:open={deleteConfirmOpen}
@@ -676,8 +678,8 @@
 							</ConfirmPopover>
 						</div>
 					</div>
-				</Card.Content></Card.Root
-			>
+				</Card.Content>
+			</Card.Root>
 		{/if}
 
 		<div class="contents">
@@ -692,8 +694,9 @@
 						</h1>
 						<div class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
 							{#if selectedLang}<span>{selectedLang}</span>{/if}
-							{#if data.created}<span>Created {new Date(data.created).toLocaleDateString()}</span
-								>{/if}
+							{#if data.created}<span>
+									Created {new Date(data.created).toLocaleDateString()}
+								</span>{/if}
 							{#if expireLabel}<span>Expires: {expireLabel}</span>{/if}
 						</div>
 					</div>

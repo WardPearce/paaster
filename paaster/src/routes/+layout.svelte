@@ -59,9 +59,9 @@
 		<div class="mx-auto flex w-full max-w-7xl items-center justify-between px-4 sm:px-6">
 			<a class="flex flex-col leading-tight" href="/">
 				<span class="text-foreground text-xl font-semibold">paaster.io</span>
-				<span class="text-foreground/30 -mt-0.5 text-[10px] font-medium tracking-widest"
-					>e2ee pastebin</span
-				>
+				<span class="text-foreground/30 -mt-0.5 text-[10px] font-medium tracking-widest">
+					e2ee pastebin
+				</span>
 			</a>
 
 			<div class="hidden items-center gap-1 md:flex">
@@ -163,26 +163,36 @@
 					<a
 						class="text-muted-foreground hover:text-foreground text-sm hover:underline"
 						target="_blank"
-						href="https://github.com/WardPearce/paaster">GitHub</a
+						href="https://github.com/WardPearce/paaster"
 					>
+						GitHub
+					</a>
 					<a
 						class="text-muted-foreground hover:text-foreground text-sm hover:underline"
-						href="/terms-of-service">Terms of service</a
+						href="/terms-of-service"
 					>
+						Terms of service
+					</a>
 					<a
 						class="text-muted-foreground hover:text-foreground text-sm hover:underline"
-						href="/privacy-policy">Privacy policy</a
+						href="/privacy-policy"
 					>
+						Privacy policy
+					</a>
 					<a
 						class="text-muted-foreground hover:text-foreground text-sm hover:underline"
 						target="_blank"
-						href="https://matrix.to/#/#ward:matrix.org">Matrix</a
+						href="https://matrix.to/#/#ward:matrix.org"
 					>
+						Matrix
+					</a>
 					<a
 						class="text-muted-foreground hover:text-foreground text-sm hover:underline"
 						target="_blank"
-						href="https://docs.paaster.io">Docs</a
+						href="https://docs.paaster.io"
 					>
+						Docs
+					</a>
 				</nav>
 			</div>
 		</footer>

@@ -586,11 +586,11 @@
 						<Input bind:value={deletePassword} type="password" id="delete-password" required />
 					</div>
 					<div>
-						<Label class="mb-2" for="username"
-							>{$_('account.deleteConfirm', {
+						<Label class="mb-2" for="username">
+							{$_('account.deleteConfirm', {
 								content: accountDeletionConfirmText
-							})}</Label
-						>
+							})}
+						</Label>
 						<Input
 							bind:value={accountDeleteConfirm}
 							type="text"

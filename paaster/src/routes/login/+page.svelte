@@ -287,8 +287,8 @@
 	<Loading />
 {:else}
 	<div class="flex min-h-[calc(100vh-8rem)] items-center justify-center p-4">
-		<Card.Root class="w-full max-w-sm"
-			><Card.Content>
+		<Card.Root class="w-full max-w-sm">
+			<Card.Content>
 				<h1 class="text-foreground mb-6 text-center text-2xl font-bold">
 					{loginMode ? $_('account.login') : $_('account.create')}
 				</h1>
@@ -374,8 +374,10 @@
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
-								stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg
+								stroke-width="2"
 							>
+								<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+							</svg>
 							{$_('account.captcha_verified', 'Captcha verified')}
 						</div>
 					{:else if captchaState === 'error'}
@@ -388,8 +390,10 @@
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
-								stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg
+								stroke-width="2"
 							>
+								<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+							</svg>
 							<span>{$_('account.captcha_failed', 'Captcha verification failed')}</span>
 							<Button variant="ghost" size="sm" onclick={() => void refreshCaptcha()}>
 								{$_('account.retry', 'Retry')}
@@ -420,7 +424,7 @@
 						{/if}
 					</div>
 				</form>
-			</Card.Content></Card.Root
-		>
+			</Card.Content>
+		</Card.Root>
 	</div>
 {/if}

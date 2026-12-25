@@ -70,9 +70,9 @@
 					You have the right to access, correct, or delete your personal information that we
 					collect. You can also request that we stop using your personal information for certain
 					purposes. If you would like to exercise any of these rights, please contact us at
-					<a href="mailto:wardpearce@pm.me" class="text-primary hover:opacity-80"
-						>wardpearce@pm.me</a
-					>.
+					<a href="mailto:wardpearce@pm.me" class="text-primary hover:opacity-80">
+						wardpearce@pm.me
+					</a>.
 				</p>
 			</section>
 
@@ -89,9 +89,9 @@
 				<h2 class="text-foreground mb-3 text-2xl font-semibold">Contact Us</h2>
 				<p class="text-foreground/80 leading-relaxed">
 					If you have any questions about this privacy policy or our practices, please contact us at
-					<a href="mailto:wardpearce@pm.me" class="text-primary hover:opacity-80"
-						>wardpearce@pm.me</a
-					>.
+					<a href="mailto:wardpearce@pm.me" class="text-primary hover:opacity-80">
+						wardpearce@pm.me
+					</a>.
 				</p>
 			</section>
 		</Card.Content>

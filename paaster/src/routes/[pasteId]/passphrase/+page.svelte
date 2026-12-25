@@ -36,8 +36,8 @@
 </script>
 
 <div class="flex min-h-[70vh] items-center justify-center p-4">
-	<Card.Root class="w-full max-w-md"
-		><Card.Content>
+	<Card.Root class="w-full max-w-md">
+		<Card.Content>
 			<div class="mb-6 flex flex-col items-center gap-3 text-center">
 				<div class="bg-foreground/10 flex h-12 w-12 items-center justify-center rounded-full">
 					<KeyIcon size={24} />
@@ -113,6 +113,6 @@
 					</Button>
 				</div>
 			</form>
-		</Card.Content></Card.Root
-	>
+		</Card.Content>
+	</Card.Root>
 </div>
