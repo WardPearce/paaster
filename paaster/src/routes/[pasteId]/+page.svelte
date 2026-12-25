@@ -46,7 +46,6 @@
 	import SendIcon from '@lucide/svelte/icons/send';
 	import { resolve } from '$app/paths';
 	import PasteShareSender from '#lib/components/PasteShareSender.svelte';
-	import { createPasteShareSession } from '#lib/client/pasteShare';
 
 	let { data } = $props();
 
@@ -114,19 +113,7 @@
 
 	let senderMasterKey = $derived((localStored?.masterKey ?? '') as string);
 
-	let senderSession = $state<{ code: string; expires: string } | null>(null);
 	let sendPasteOpen = $state(false);
-
-	async function openSendPaste() {
-		const session = await createPasteShareSession();
-		if (!session) {
-			getToast().error(get(_)('quickShare.generateFailed'));
-			return;
-		}
-
-		senderSession = session;
-		sendPasteOpen = true;
-	}
 
 	async function deletePaste() {
 		if (!localStored || !localStored.accessKey) return;
@@ -576,8 +563,7 @@
 			<PasteShareSender
 				pasteId={page.params.pasteId as string}
 				masterKey={senderMasterKey}
-				initialSession={senderSession}
-				oncancel={() => (sendPasteOpen = false)}
+				onclose={() => (sendPasteOpen = false)}
 			/>
 		{/if}
 	</Dialog.Content>
@@ -725,7 +711,7 @@
 						{@render pasteAction(
 							SendIcon,
 							$_('paste_actions.send_to_device.button'),
-							openSendPaste
+							() => (sendPasteOpen = true)
 						)}
 						{#if isMarkdown && !$rawModeStore}
 							{@render pasteAction(

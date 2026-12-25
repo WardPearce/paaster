@@ -1,185 +1,175 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { PinInput } from '#lib/components/ui/pin-input/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { _ } from '#lib/i18n/index';
-	import { onDestroy } from 'svelte';
-	import { get } from 'svelte/store';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import {
 		applySharedPaste,
+		cancelPasteShareSession,
 		fetchPasteShareData,
 		normalizePasteShareCode,
 		openPasteShareData,
-		registerPasteShareReceiver,
-		pasteShareTtlMs
+		pasteShareCodeLength,
+		registerPasteShareReceiver
 	} from '#lib/client/pasteShare';
 	import CheckCircle2Icon from '@lucide/svelte/icons/check-circle-2';
 
-	let phase = $state<'entering' | 'connecting' | 'waiting' | 'success' | 'error'>('entering');
-	let errorMessage = $state('');
-
+	let phase = $state<'entering' | 'connecting' | 'waiting' | 'success'>('entering');
+	let errorKey = $state<string | null>(null);
 	let code = $state('');
+	let codeInput = $state<HTMLInputElement | null>(null);
+
 	let keypair: { publicKey: Uint8Array; privateKey: Uint8Array } | null = null;
-	let deadline = $state(0);
-
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
-	let errorResetTimer: ReturnType<typeof setTimeout> | undefined;
-	let pollGeneration = 0;
 	let pollInFlight = false;
+	// Bumped whenever an attempt ends, so its in-flight requests are ignored.
+	let attempt = 0;
 
-	async function submit(enteredCode: string) {
-		if (phase !== 'entering') return;
+	const errorKeys = {
+		'not-found': 'quickShare.invalidCode',
+		conflict: 'quickShare.alreadyUsed',
+		captcha: 'quickShare.captchaFailed',
+		error: 'quickShare.connectFailed'
+	};
 
-		code = enteredCode;
+	function setCode(value: string) {
+		const normalized = normalizePasteShareCode(value);
+		if (normalized !== code) errorKey = null;
+		code = normalized;
+	}
+
+	async function submit() {
+		if (phase !== 'entering' || code.length !== pasteShareCodeLength) return;
+
+		const currentAttempt = ++attempt;
+		const submittedCode = code;
+		errorKey = null;
 		phase = 'connecting';
 
-		const result = await registerPasteShareReceiver(code);
+		const result = await registerPasteShareReceiver(submittedCode);
+		if (currentAttempt !== attempt) {
+			// Cancelled while connecting, so let the sender know nobody is waiting.
+			if (result.status === 'ok') void cancelPasteShareSession(submittedCode);
+			return;
+		}
+
 		if (result.status !== 'ok') {
-			if (result.status === 'not-found' || result.status === 'error') {
-				showError(get(_)('quickShare.invalidCode'));
-			} else if (result.status === 'conflict') {
-				showError(get(_)('quickShare.alreadyUsed'));
-			} else {
-				showError(get(_)('quickShare.captchaFailed'));
-			}
+			await stop(errorKeys[result.status]);
 			return;
 		}
 
 		keypair = result.keypair;
-		deadline = Date.now() + pasteShareTtlMs;
 		phase = 'waiting';
-		startPolling();
-	}
-
-	function showError(message: string) {
-		errorMessage = message;
-		phase = 'error';
-		clearTimeout(errorResetTimer);
-		errorResetTimer = setTimeout(() => void reset(), 3000);
+		void poll();
+		pollTimer = setInterval(() => void poll(), 2500);
 	}
 
 	async function poll() {
 		if (!keypair || pollInFlight) return;
 
-		const generation = pollGeneration;
+		const currentAttempt = attempt;
+		const { publicKey, privateKey } = keypair;
 		pollInFlight = true;
 		try {
 			const result = await fetchPasteShareData(code);
-			if (generation !== pollGeneration) return;
+			if (currentAttempt !== attempt) return;
 
 			if (result.status === 'not-found') {
-				stopPolling();
-				phase = 'entering';
 				code = '';
-				keypair = null;
-				deadline = 0;
-				errorMessage = '';
+				await stop('quickShare.senderEnded');
+				return;
+			}
+			if (result.status !== 'ok') return;
+
+			const payload = await openPasteShareData(result.cipher, publicKey, privateKey);
+			if (currentAttempt !== attempt) return;
+
+			if (!payload) {
+				void cancelPasteShareSession(code);
+				code = '';
+				await stop('quickShare.receiveFailed');
 				return;
 			}
 
-			if (result.status === 'ok') {
-				const payload = await openPasteShareData(
-					result.cipher,
-					keypair.publicKey,
-					keypair.privateKey
-				);
-				if (payload) {
-					stopPolling();
-					phase = 'success';
-					await applySharedPaste(payload.pasteId, payload.masterKey);
-					goto(resolve(`/[pasteId]#${payload.masterKey}`, { pasteId: payload.pasteId }));
-					return;
-				}
-			}
-
-			if (Date.now() > deadline) {
-				stopPolling();
-				showError(get(_)('quickShare.expired'));
-			}
+			clearInterval(pollTimer);
+			phase = 'success';
+			await applySharedPaste(payload.pasteId, payload.masterKey);
+			// Removing the session is what tells the sender the paste arrived.
+			void cancelPasteShareSession(code);
+			await goto(resolve(`/[pasteId]#${payload.masterKey}`, { pasteId: payload.pasteId }));
 		} finally {
 			pollInFlight = false;
 		}
 	}
 
-	function startPolling() {
-		stopPolling();
-		void poll();
-		pollTimer = setInterval(() => void poll(), 2500);
-	}
-
-	function stopPolling() {
-		pollGeneration++;
-		if (pollTimer) {
-			clearInterval(pollTimer);
-			pollTimer = undefined;
-		}
-	}
-
-	function reset() {
-		clearTimeout(errorResetTimer);
-		errorResetTimer = undefined;
-		stopPolling();
-		code = '';
+	async function stop(messageKey: string | null = null) {
+		attempt++;
+		clearInterval(pollTimer);
 		keypair = null;
-		deadline = 0;
-		errorMessage = '';
+		errorKey = messageKey;
 		phase = 'entering';
+		// The input is disabled until the DOM updates.
+		await tick();
+		codeInput?.focus();
 	}
 
-	function onInput(event: Event) {
-		const el = event.target as HTMLInputElement;
-		const normalized = normalizePasteShareCode(el.value).slice(0, 8);
-
-		code = normalized;
-		if (el.value !== normalized) el.value = normalized;
-		if (normalized.length === 8) void submit(normalized);
+	function cancel() {
+		if (phase === 'waiting') void cancelPasteShareSession(code);
+		code = '';
+		void stop();
 	}
+
+	onMount(() => codeInput?.focus());
 
 	onDestroy(() => {
-		clearTimeout(errorResetTimer);
-		stopPolling();
+		attempt++;
+		clearInterval(pollTimer);
+		if (phase === 'waiting') void cancelPasteShareSession(code);
 	});
 </script>
 
 <div class="flex flex-col items-center gap-4">
-	{#if phase === 'entering' || phase === 'error'}
-		<input
-			type="text"
-			inputmode="text"
-			autocomplete="off"
-			autocapitalize="characters"
-			spellcheck="false"
-			maxlength="8"
-			class="text-foreground bg-foreground/5 border-border focus:border-primary h-16 w-full rounded-xl border text-center font-mono text-3xl tracking-[0.5em] uppercase focus:outline-none"
-			placeholder="ABCDEFGH"
-			value={code}
-			oninput={onInput}
-			onkeydown={(event) => {
-				if (event.key === 'Enter' && normalizePasteShareCode(code).length === 8) {
-					void submit(normalizePasteShareCode(code));
-				}
-			}}
-		/>
+	<PinInput
+		bind:value={() => code, setCode}
+		bind:inputRef={codeInput}
+		maxlength={pasteShareCodeLength}
+		groupSize={4}
+		pattern="^[0-9A-Za-z]*$"
+		pasteTransformer={normalizePasteShareCode}
+		onComplete={() => void submit()}
+		disabled={phase !== 'entering'}
+		inputmode="text"
+		autocomplete="off"
+		autocapitalize="characters"
+		spellcheck="false"
+		aria-label={$_('quickShare.codeLabel')}
+		aria-invalid={errorKey ? 'true' : undefined}
+	/>
 
-		<p class="text-muted-foreground text-center text-sm">{$_('quickShare.codeLocation')}</p>
-
-		{#if phase === 'error'}
-			<p class="text-destructive text-sm">{errorMessage}</p>
+	<div role="status" class="text-center text-sm">
+		{#if phase === 'connecting' || phase === 'waiting'}
+			<span class="flex items-center justify-center gap-2">
+				<Spinner class="size-4" />
+				{phase === 'connecting' ? $_('quickShare.connecting') : $_('quickShare.waiting')}
+			</span>
+		{:else if phase === 'success'}
+			<span class="text-primary flex items-center justify-center gap-2">
+				<CheckCircle2Icon size={16} />
+				{$_('quickShare.success')}
+			</span>
+		{:else if errorKey}
+			<span class="text-destructive">{$_(errorKey)}</span>
+		{:else}
+			<span class="text-muted-foreground">{$_('quickShare.codeLocation')}</span>
 		{/if}
-	{:else if phase === 'connecting'}
-		<div class="flex flex-col items-center gap-2 text-center">
-			<Spinner class="size-6" />
-			<span>{$_('quickShare.connecting')}</span>
-		</div>
-	{:else if phase === 'waiting'}
-		<div class="flex flex-col items-center gap-2 text-center">
-			<Spinner class="size-6" />
-			<span>{$_('quickShare.waiting')}</span>
-		</div>
-	{:else if phase === 'success'}
-		<div class="text-primary flex flex-col items-center gap-2 text-center">
-			<CheckCircle2Icon size={20} />
-			<span>{$_('quickShare.success')}</span>
-		</div>
+	</div>
+
+	{#if phase === 'connecting' || phase === 'waiting'}
+		<Button variant="ghost" onclick={cancel}>{$_('quickShare.cancel')}</Button>
+	{:else if errorKey && code.length === pasteShareCodeLength}
+		<Button variant="secondary" onclick={() => void submit()}>{$_('quickShare.tryAgain')}</Button>
 	{/if}
 </div>

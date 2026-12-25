@@ -5,9 +5,12 @@ import { _ } from '#lib/i18n/index';
 import { localDb } from './dexie';
 import { solveCaptchaChallenge } from './captcha';
 
-export type PasteShareStatus = 'pending' | 'awaiting' | 'completed';
+export const pasteShareCodeLength = 8;
 
-export const pasteShareTtlMs = 5 * 60 * 1000;
+export type PasteShareStatusResult =
+	| { status: 'pending' | 'completed' }
+	| { status: 'awaiting'; receiverPublicKey: string }
+	| { status: 'not-found' | 'error' };
 
 export type PasteSharePayload = {
 	pasteId: string;
@@ -23,8 +26,8 @@ export function normalizePasteShareCode(code: string): string {
 }
 
 export async function createPasteShareSession(): Promise<{ code: string; expires: string } | null> {
-	const resp = await fetch('/api/pasteShare', { method: 'POST' });
-	if (!resp.ok) return null;
+	const resp = await fetch('/api/pasteShare', { method: 'POST' }).catch(() => null);
+	if (!resp?.ok) return null;
 
 	const data = await resp.json().catch(() => null);
 	if (!data?.code) return null;
@@ -32,13 +35,14 @@ export async function createPasteShareSession(): Promise<{ code: string; expires
 	return data;
 }
 
-export async function getPasteShareStatus(
-	code: string
-): Promise<{ status: PasteShareStatus; receiverPublicKey?: string | null } | null> {
-	const resp = await fetch(`/api/pasteShare/${encodeURIComponent(normalizePasteShareCode(code))}`);
-	if (!resp.ok) return null;
+export async function getPasteShareStatus(code: string): Promise<PasteShareStatusResult> {
+	const resp = await fetch(
+		`/api/pasteShare/${encodeURIComponent(normalizePasteShareCode(code))}`
+	).catch(() => null);
+	if (resp?.status === 404) return { status: 'not-found' };
+	if (!resp?.ok) return { status: 'error' };
 
-	return await resp.json().catch(() => null);
+	return await resp.json().catch(() => ({ status: 'error' }));
 }
 
 export async function cancelPasteShareSession(code: string): Promise<void> {
@@ -67,9 +71,9 @@ export async function sendPasteShareData(
 			method: 'POST',
 			body: JSON.stringify({ cipher: sodium.to_base64(cipher) })
 		}
-	);
+	).catch(() => null);
 
-	return resp.ok;
+	return resp?.ok ?? false;
 }
 
 export type PasteShareRegisterResult =
@@ -79,7 +83,7 @@ export type PasteShareRegisterResult =
 export async function registerPasteShareReceiver(code: string): Promise<PasteShareRegisterResult> {
 	await sodium.ready;
 
-	const captchaPayload = await solveCaptchaChallenge();
+	const captchaPayload = await solveCaptchaChallenge().catch(() => null);
 	if (!captchaPayload) return { status: 'captcha' };
 
 	const keypair = sodium.crypto_box_keypair();
@@ -93,9 +97,10 @@ export async function registerPasteShareReceiver(code: string): Promise<PasteSha
 				captchaPayload
 			})
 		}
-	);
+	).catch(() => null);
 
-	if (!resp.ok) {
+	if (!resp?.ok) {
+		if (!resp) return { status: 'error' };
 		if (resp.status === 404) return { status: 'not-found' };
 		if (resp.status === 409) return { status: 'conflict' };
 		if (resp.status === 400) return { status: 'captcha' };
@@ -120,9 +125,9 @@ export type PasteShareDataResult =
 export async function fetchPasteShareData(code: string): Promise<PasteShareDataResult> {
 	const resp = await fetch(
 		`/api/pasteShare/${encodeURIComponent(normalizePasteShareCode(code))}/data`
-	);
-	if (resp.status === 404) return { status: 'not-found' };
-	if (!resp.ok) return { status: 'error' };
+	).catch(() => null);
+	if (resp?.status === 404) return { status: 'not-found' };
+	if (!resp?.ok) return { status: 'error' };
 
 	const data = await resp.json().catch(() => null);
 	if (!data?.cipher) return { status: 'awaiting' };

@@ -15,8 +15,8 @@ A sender and a receiver agree on a shared ephemeral session identified by an 8-c
 
 - The **sender** creates a session and displays the code.
 - The **receiver** enters the code, attaches a fresh public key, and waits.
-- The **sender** polls until a receiver is attached, seals the paste's secret key material to the receiver's public key, and uploads it.
-- The **receiver** downloads the seal and opens it with their private key.
+- The **sender** polls until a receiver is attached, then asks the user to approve the transfer. Only once approved does it seal the paste's secret key material to the receiver's public key and upload it.
+- The **receiver** downloads the seal, opens it with their private key, and deletes the session, which tells the sender the paste was delivered.
 
 ```mermaid
 sequenceDiagram
@@ -44,6 +44,8 @@ sequenceDiagram
         V-->>S: {status: "awaiting", receiverPublicKey}
     end
 
+    Note over S: User approves "Send paste"
+
     S->>S: crypto_box_seal({pasteId, masterKey}, receiverPublicKey)
     S->>V: POST /api/pasteShare/{code}/data {cipher}
     V->>M: Store cipher (once)
@@ -51,11 +53,14 @@ sequenceDiagram
 
     loop Poll every 2.5s
         R->>V: GET /api/pasteShare/{code}/data
-        V-->>R: {cipher} (or 404 until ready)
+        V-->>R: {cipher} (null until ready)
     end
 
     R->>R: crypto_box_seal_open(cipher, publicKey, privateKey)
     R->>R: Store master key in IndexedDB
+    R->>V: DELETE /api/pasteShare/{code}
+    S->>V: GET /api/pasteShare/{code}
+    V-->>S: 404 (delivered)
     R->>R: goto /{pasteId}#{masterKey}
 ```
 
@@ -84,7 +89,7 @@ All endpoints live under `/api/pasteShare`.
 |---|---|---|---|
 | POST | `/api/pasteShare` | Create a session | `{code, expires}` |
 | GET | `/api/pasteShare/{code}` | Session status | `{status, receiverPublicKey}` or `404` |
-| DELETE | `/api/pasteShare/{code}` | Cancel a session | `204` |
+| DELETE | `/api/pasteShare/{code}` | Cancel a session, or confirm delivery | `204` |
 | POST | `/api/pasteShare/{code}/receiver` | Attach receiver `{publicKey, captchaPayload}` | `200`, `400` (no captcha), `404`, `409` |
 | GET | `/api/pasteShare/{code}/data` | Fetch the sealed payload | `{cipher}` or `404` |
 | POST | `/api/pasteShare/{code}/data` | Upload the sealed payload `{cipher}` | `200`, `409`, `404` |
