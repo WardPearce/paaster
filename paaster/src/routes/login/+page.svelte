@@ -1,4 +1,11 @@
 <script lang="ts">
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { goto } from '$app/navigation';
 	import { localDb } from '#lib/client/dexie';
 	import {
@@ -280,158 +287,140 @@
 	<Loading />
 {:else}
 	<div class="flex min-h-[calc(100vh-8rem)] items-center justify-center p-4">
-		<div class="card border-base-content/20 w-full max-w-sm rounded-lg border p-6">
-			<h1 class="text-base-content mb-6 text-center text-2xl font-bold">
-				{loginMode ? $_('account.login') : $_('account.create')}
-			</h1>
+		<Card.Root class="w-full max-w-sm"
+			><Card.Content>
+				<h1 class="text-foreground mb-6 text-center text-2xl font-bold">
+					{loginMode ? $_('account.login') : $_('account.create')}
+				</h1>
 
-			<form onsubmit={loginMode ? handleLogin : createAccount} class="flex flex-col gap-4">
-				{#if errorMsg}
-					<div class="alert alert-warning" role="alert">
-						{errorMsg}
-					</div>
-				{/if}
-
-				<div>
-					<label class="label label-text mb-1" for="username">{$_('account.username')}</label>
-					<input
-						bind:value={rawUsername}
-						type="text"
-						class="input w-full"
-						id="username"
-						disabled={twoFactorRequired}
-					/>
-				</div>
-
-				<div>
-					<label class="label label-text mb-1" for="password">{$_('account.password')}</label>
-					<input
-						bind:value={rawPassword}
-						oninput={onPasswordInput}
-						type="password"
-						class="input w-full"
-						id="password"
-						disabled={twoFactorRequired}
-					/>
-					{#if !loginMode && rawPassword}
-						<div class="mt-2">
-							<div class="flex h-2 w-full gap-1">
-								{#each [0, 1, 2, 3, 4] as segment (segment)}
-									<div
-										class="h-full flex-1 rounded-full transition-colors {segment <= passwordScore
-											? strengthColors[passwordScore]
-											: 'bg-base-100/10'}"
-									></div>
-								{/each}
-							</div>
-							<p class="text-base-content/50 mt-1 text-xs">
-								{strengthLabels[passwordScore]}
-							</p>
-						</div>
+				<form onsubmit={loginMode ? handleLogin : createAccount} class="flex flex-col gap-4">
+					{#if errorMsg}
+						<Alert.Root variant="destructive">
+							{errorMsg}
+						</Alert.Root>
 					{/if}
-				</div>
 
-				<div class="flex items-center gap-2">
-					<input
-						bind:checked={rememberMe}
-						type="checkbox"
-						class="checkbox checkbox-primary checkbox-sm"
-						id="remember-me"
-						disabled={twoFactorRequired}
-					/>
-					<label class="label label-text cursor-pointer" for="remember-me"
-						>{$_('account.remember')}</label
-					>
-				</div>
-
-				{#if twoFactorRequired}
 					<div>
-						<label class="label label-text mb-1" for="twofactor-code"
-							>{$_('account.twoFactorCode')}</label
-						>
-						<input
-							bind:value={twoFactorToken}
+						<Label class="mb-2" for="username">{$_('account.username')}</Label>
+						<Input
+							bind:value={rawUsername}
 							type="text"
-							class="input w-full"
-							id="twofactor-code"
-							maxlength={6}
-							placeholder="000000"
-							inputmode="numeric"
-							pattern="[0-9]*"
+							id="username"
+							disabled={twoFactorRequired}
 						/>
 					</div>
-				{/if}
 
-				{#if captchaState === 'solving'}
-					<div
-						class="bg-primary/20 flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm"
-					>
-						<span class="loading loading-spinner loading-xs"></span>
-						{$_('account.verifying_captcha', 'Verifying captcha...')}
+					<div>
+						<Label class="mb-2" for="password">{$_('account.password')}</Label>
+						<Input
+							bind:value={rawPassword}
+							oninput={onPasswordInput}
+							type="password"
+							id="password"
+							disabled={twoFactorRequired}
+						/>
+						{#if !loginMode && rawPassword}
+							<div class="mt-2">
+								<div class="flex h-2 w-full gap-1">
+									{#each [0, 1, 2, 3, 4] as segment (segment)}
+										<div
+											class="h-full flex-1 rounded-full transition-colors {segment <= passwordScore
+												? strengthColors[passwordScore]
+												: 'bg-muted'}"
+										></div>
+									{/each}
+								</div>
+								<p class="text-muted-foreground mt-1 text-xs">
+									{strengthLabels[passwordScore]}
+								</p>
+							</div>
+						{/if}
 					</div>
-				{:else if captchaState === 'solved'}
-					<div
-						class="bg-primary/5 flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm"
-					>
-						<svg
-							xmlns="http://www.w3.org/2000/svg"
-							class="h-5 w-5"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg
-						>
-						{$_('account.captcha_verified', 'Captcha verified')}
-					</div>
-				{:else if captchaState === 'error'}
-					<div
-						class="bg-primary/5 flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm"
-					>
-						<svg
-							xmlns="http://www.w3.org/2000/svg"
-							class="h-5 w-5"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg
-						>
-						<span>{$_('account.captcha_failed', 'Captcha verification failed')}</span>
-						<button
-							type="button"
-							class="btn btn-ghost btn-xs"
-							onclick={() => void refreshCaptcha()}
-						>
-							{$_('account.retry', 'Retry')}
-						</button>
-					</div>
-				{/if}
 
-				<div class="flex flex-col gap-2">
+					<div class="flex items-center gap-2">
+						<Checkbox bind:checked={rememberMe} id="remember-me" disabled={twoFactorRequired} />
+						<Label class="cursor-pointer" for="remember-me">{$_('account.remember')}</Label>
+					</div>
+
 					{#if twoFactorRequired}
-						<button
-							type="submit"
-							class="btn btn-primary w-full"
-							disabled={twoFactorToken.length !== 6}
-						>
-							{$_('account.twoFactor.verify')}
-						</button>
-						<button type="button" class="btn btn-ghost w-full" onclick={cancel2FA}>
-							{$_('account.twoFactor.cancelSetup')}
-						</button>
-					{:else}
-						<button type="submit" class="btn btn-primary w-full" disabled={!captchaPayload}>
-							{loginMode ? $_('account.login') : $_('account.create')}
-						</button>
-						<button
-							type="button"
-							class="btn btn-outline w-full"
-							onclick={() => (loginMode = !loginMode)}
-						>
-							{loginMode ? $_('account.create_new_account') : $_('account.already_have_account')}
-						</button>
+						<div>
+							<Label class="mb-2" for="twofactor-code">{$_('account.twoFactorCode')}</Label>
+							<Input
+								bind:value={twoFactorToken}
+								type="text"
+								id="twofactor-code"
+								maxlength={6}
+								placeholder="000000"
+								inputmode="numeric"
+								pattern="[0-9]*"
+							/>
+						</div>
 					{/if}
-				</div>
-			</form>
-		</div>
+
+					{#if captchaState === 'solving'}
+						<div
+							class="bg-primary/20 flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm"
+						>
+							<Spinner />
+							{$_('account.verifying_captcha', 'Verifying captcha...')}
+						</div>
+					{:else if captchaState === 'solved'}
+						<div
+							class="bg-primary/5 flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm"
+						>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								class="h-5 w-5"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg
+							>
+							{$_('account.captcha_verified', 'Captcha verified')}
+						</div>
+					{:else if captchaState === 'error'}
+						<div
+							class="bg-primary/5 flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm"
+						>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								class="h-5 w-5"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg
+							>
+							<span>{$_('account.captcha_failed', 'Captcha verification failed')}</span>
+							<Button variant="ghost" size="sm" onclick={() => void refreshCaptcha()}>
+								{$_('account.retry', 'Retry')}
+							</Button>
+						</div>
+					{/if}
+
+					<div class="flex flex-col gap-2">
+						{#if twoFactorRequired}
+							<Button type="submit" size="lg" class="w-full" disabled={twoFactorToken.length !== 6}>
+								{$_('account.twoFactor.verify')}
+							</Button>
+							<Button variant="ghost" size="lg" class="w-full" onclick={cancel2FA}>
+								{$_('account.twoFactor.cancelSetup')}
+							</Button>
+						{:else}
+							<Button type="submit" size="lg" class="w-full" disabled={!captchaPayload}>
+								{loginMode ? $_('account.login') : $_('account.create')}
+							</Button>
+							<Button
+								variant="outline"
+								size="lg"
+								class="w-full"
+								onclick={() => (loginMode = !loginMode)}
+							>
+								{loginMode ? $_('account.create_new_account') : $_('account.already_have_account')}
+							</Button>
+						{/if}
+					</div>
+				</form>
+			</Card.Content></Card.Root
+		>
 	</div>
 {/if}

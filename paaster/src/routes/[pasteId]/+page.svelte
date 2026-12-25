@@ -1,4 +1,14 @@
 <script lang="ts">
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Kbd from '#lib/components/ui/kbd/index.js';
+	import ConfirmPopover from '#lib/components/ConfirmPopover.svelte';
+	import ExpirySelect from '#lib/components/ExpirySelect.svelte';
+	import LanguageCombobox from '#lib/components/LanguageCombobox.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { localDb, type Paste } from '#lib/client/dexie';
@@ -11,10 +21,10 @@
 	import { getToast } from '#lib/client/toasts';
 	import Loading from '#lib/components/Loading.svelte';
 	import sodium from 'libsodium-wrappers-sumo';
-	import CommandIcon from 'lucide-svelte/icons/command';
-	import QrCodeIcon from 'lucide-svelte/icons/qr-code';
-	import ShareIcon from 'lucide-svelte/icons/share-2';
-	import TrashIcon from 'lucide-svelte/icons/trash';
+	import CommandIcon from '@lucide/svelte/icons/command';
+	import QrCodeIcon from '@lucide/svelte/icons/qr-code';
+	import ShareIcon from '@lucide/svelte/icons/share-2';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import Mousetrap from 'mousetrap';
 	import { onMount, tick } from 'svelte';
 	import Highlight, { HighlightAuto, LineNumbers } from 'svelte-highlight';
@@ -22,15 +32,18 @@
 	import atonOneDark from 'svelte-highlight/styles/atom-one-dark';
 	import atonOneLight from 'svelte-highlight/styles/atom-one-light';
 	import { _ } from '#lib/i18n/index';
-	import Select from 'svelte-select';
 	import QrCode from '#lib/components/QrCode.svelte';
 	import { get } from 'svelte/store';
 	import { pasteDeletionTimes } from '#lib/client/paste';
 	import { generatePassphrase } from '#lib/client/passphrase';
-	import KeyIcon from 'lucide-svelte/icons/key';
-	import CopyIcon from 'lucide-svelte/icons/copy';
-	import SendIcon from 'lucide-svelte/icons/send';
-	import { HSOverlay } from 'flyonui/flyonui.js';
+	import KeyIcon from '@lucide/svelte/icons/key';
+	import CodeIcon from '@lucide/svelte/icons/code';
+	import DownloadIcon from '@lucide/svelte/icons/download';
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import MinimizeIcon from '@lucide/svelte/icons/minimize-2';
+	import TextIcon from '@lucide/svelte/icons/text';
+	import CopyIcon from '@lucide/svelte/icons/copy';
+	import SendIcon from '@lucide/svelte/icons/send';
 	import { resolve } from '$app/paths';
 	import PasteShareSender from '#lib/components/PasteShareSender.svelte';
 	import { createPasteShareSession } from '#lib/client/pasteShare';
@@ -52,10 +65,9 @@
 	} = $state({});
 	let langImport: LanguageType<string> | null = $state(null);
 
-	let qrCodeOverlay: HSOverlay;
-	let shortcutsOverlay: HSOverlay;
-	let passphraseOverlay: HSOverlay;
-	let sendPasteOverlay: HSOverlay;
+	let qrCodeOpen = $state(false);
+	let shortcutsOpen = $state(false);
+	let passphraseOpen = $state(false);
 
 	let generatedPassphrase = $state('');
 	let passphraseCopied = $state(false);
@@ -64,27 +76,6 @@
 	let pendingAction = $state('');
 	let deleteConfirmOpen = $state(false);
 	let removePassphraseConfirmOpen = $state(false);
-	let deletePopoverElement = $state<HTMLElement>();
-	let removePassphrasePopoverElement = $state<HTMLElement>();
-
-	function closeConfirmationsOnOutsideClick(event: MouseEvent) {
-		if (deleteConfirmOpen && !deletePopoverElement?.contains(event.target as Node)) {
-			deleteConfirmOpen = false;
-		}
-		if (
-			removePassphraseConfirmOpen &&
-			!removePassphrasePopoverElement?.contains(event.target as Node)
-		) {
-			removePassphraseConfirmOpen = false;
-		}
-	}
-
-	function closeConfirmationsOnEscape(event: KeyboardEvent) {
-		if (event.key === 'Escape') {
-			deleteConfirmOpen = false;
-			removePassphraseConfirmOpen = false;
-		}
-	}
 
 	let isMarkdown = $state(false);
 	let showRenderedMarkdown = $state(false);
@@ -94,9 +85,7 @@
 	$effect(() => {
 		$themeStore;
 		if (typeof document !== 'undefined') {
-			const bg = getComputedStyle(document.documentElement)
-				.getPropertyValue('--color-base-100')
-				.trim();
+			const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
 			const match = bg.match(/oklch\((\d+(?:\.\d+)?)%/);
 			if (match) {
 				highlightStyle = parseFloat(match[1]) > 50 ? atonOneLight : atonOneDark;
@@ -128,11 +117,6 @@
 	let senderSession = $state<{ code: string; expires: string } | null>(null);
 	let sendPasteOpen = $state(false);
 
-	function closeSendPaste() {
-		sendPasteOverlay.close();
-		sendPasteOpen = false;
-	}
-
 	async function openSendPaste() {
 		const session = await createPasteShareSession();
 		if (!session) {
@@ -142,7 +126,6 @@
 
 		senderSession = session;
 		sendPasteOpen = true;
-		sendPasteOverlay.open();
 	}
 
 	async function deletePaste() {
@@ -214,31 +197,31 @@
 		}
 	}
 
-	let expireTime:
-		| {
-				value: number | null;
-				label: string;
-		  }
-		| undefined = $state();
-	async function setExpire() {
-		if (!expireTime || !expireTime.value || !localStored || !localStored.accessKey) return;
+	let expireAfter: number | undefined = $state();
+	const expireLabel = $derived(
+		pasteDeletionTimes().find((time) => time.value === expireAfter)?.label
+	);
+	async function setExpire(value: number) {
+		expireAfter = value;
+		if (!localStored || !localStored.accessKey) return;
 
 		const updatePayload = new FormData();
-		updatePayload.append('expireAfter', expireTime.value.toString());
+		updatePayload.append('expireAfter', value.toString());
 
 		if (await updatePaste(updatePayload, 'expiry', 'Could not update expiry. Please try again.')) {
 			getToast().success(
-				get(_)('paste_actions.expire.success').replace('{period}', expireTime.label)
+				get(_)('paste_actions.expire.success').replace('{period}', expireLabel ?? '')
 			);
 		}
 	}
 
-	let selectedLang: { label: string; value: string } | undefined = $state();
-	async function setLang() {
-		if (!selectedLang || !localStored || !localStored.accessKey) return;
+	let selectedLang: string | undefined = $state();
+	async function setLang(language: string) {
+		selectedLang = language;
+		if (!localStored || !localStored.accessKey) return;
 
 		const langEncrypted = secretBoxEncryptFromMaster(
-			new TextEncoder().encode(selectedLang.value),
+			new TextEncoder().encode(language),
 			rawMasterKey
 		);
 
@@ -251,14 +234,13 @@
 			await updatePaste(updatePayload, 'language', 'Could not update language. Please try again.')
 		) {
 			getToast().success(get(_)('paste_actions.lang_updated'));
-			langImport = supportedLangs[selectedLang.value];
-			isMarkdown = selectedLang.value === 'markdown';
+			langImport = supportedLangs[language];
+			isMarkdown = language === 'markdown';
 		}
 	}
 
-	async function setPreWrap(event: Event) {
+	async function setPreWrap(requestedWrap: boolean) {
 		if (!localStored || !localStored.accessKey) return;
-		const requestedWrap = (event.currentTarget as HTMLInputElement).checked;
 		preWrap = requestedWrap;
 
 		const updatePayload = new FormData();
@@ -290,7 +272,7 @@
 		) {
 			hasPassphrase = true;
 			getToast().success(get(_)('paste_actions.passphrase.success'));
-			passphraseOverlay.open();
+			passphraseOpen = true;
 		}
 	}
 
@@ -453,7 +435,7 @@
 			);
 
 			if (rawLang in supportedLangs) {
-				selectedLang = { value: rawLang, label: rawLang };
+				selectedLang = rawLang;
 				langImport = supportedLangs[rawLang];
 			}
 
@@ -475,13 +457,7 @@
 		}
 
 		if (data.expireAfter !== null) {
-			// Allows us to change the period label in the future.
-			pasteDeletionTimes().forEach((time) => {
-				if (time.value === data.expireAfter) {
-					expireTime = time;
-					return true;
-				}
-			});
+			expireAfter = data.expireAfter;
 		}
 
 		pasteDownloading = false;
@@ -501,21 +477,8 @@
 			downloadPaste();
 			return false;
 		});
-
-		qrCodeOverlay = new HSOverlay(document.querySelector('#qr-code') as HTMLElement);
-		shortcutsOverlay = new HSOverlay(document.querySelector('#shortcuts') as HTMLElement);
-		passphraseOverlay = new HSOverlay(document.querySelector('#passphrase') as HTMLElement);
-		sendPasteOverlay = new HSOverlay(document.querySelector('#send-paste') as HTMLElement);
-		sendPasteOverlay.el.addEventListener('close.overlay', () => {
-			sendPasteOpen = false;
-		});
 	});
 </script>
-
-<svelte:document
-	onclick={closeConfirmationsOnOutsideClick}
-	onkeydown={closeConfirmationsOnEscape}
-/>
 
 <svelte:head>
 	{@html highlightStyle}
@@ -529,131 +492,96 @@
 	{/if}
 </svelte:head>
 
-<div
-	id="qr-code"
-	class="overlay modal overlay-open:opacity-100 modal-middle overlay-open:duration-300 hidden"
-	role="dialog"
-	tabindex="-1"
->
-	<div class="modal-dialog overlay-open:opacity-100 overlay-open:duration-300 sm:max-w-md">
-		<div class="modal-content border-base-content/20 border">
-			<div class="modal-header">
-				<h1 class="modal-title">{$_('paste_actions.qr_code.model.header')}</h1>
-				<button type="button" class="btn btn-text btn-sm" onclick={() => qrCodeOverlay.close()}>
-					✕
-				</button>
-			</div>
-			<div class="modal-body flex justify-center p-6">
-				<QrCode data={page.url.href} />
-			</div>
-		</div>
-	</div>
-</div>
+{#snippet pasteAction(Icon: typeof CopyIcon, label: string, onclick: () => void)}
+	<!-- Icon above the label on mobile so long translations have room to wrap. -->
+	<Button
+		variant="secondary"
+		class="h-auto min-w-0 flex-col py-2.5 whitespace-normal sm:min-h-8 sm:flex-row sm:py-1"
+		{onclick}
+	>
+		<Icon />
+		<span class="max-w-full min-w-0 wrap-break-word">{label}</span>
+	</Button>
+{/snippet}
 
-<div
-	id="shortcuts"
-	class="overlay modal overlay-open:opacity-100 modal-middle hidden"
-	role="dialog"
-	tabindex="-1"
->
-	<div class="modal-dialog overlay-open:opacity-100 sm:max-w-sm">
-		<div class="modal-content border-base-content/20 border">
-			<div class="modal-header">
-				<h1 class="modal-title">{$_('shortcuts')}</h1>
-				<button type="button" class="btn btn-text btn-sm" onclick={() => shortcutsOverlay.close()}>
-					✕
-				</button>
-			</div>
-			<div class="modal-body divide-base-content/10 divide-y">
-				<div class="flex items-center justify-between py-2.5">
-					<span class="text-base-content text-sm">{$_('paste_actions.share.button')}</span>
-					<div class="flex items-center gap-1">
-						<kbd class="kbd kbd-sm">Ctrl</kbd>
-						<span class="text-base-content/40 text-xs">+</span>
-						<kbd class="kbd kbd-sm">X</kbd>
-					</div>
-				</div>
-				<div class="flex items-center justify-between py-2.5">
-					<span class="text-base-content text-sm">{$_('paste_actions.clipboard.button')}</span>
-					<div class="flex items-center gap-1">
-						<kbd class="kbd kbd-sm">Ctrl</kbd>
-						<span class="text-base-content/40 text-xs">+</span>
-						<kbd class="kbd kbd-sm">A</kbd>
-					</div>
-				</div>
-				<div class="flex items-center justify-between py-2.5">
-					<span class="text-base-content text-sm">{$_('paste_actions.download.button')}</span>
-					<div class="flex items-center gap-1">
-						<kbd class="kbd kbd-sm">Ctrl</kbd>
-						<span class="text-base-content/40 text-xs">+</span>
-						<kbd class="kbd kbd-sm">S</kbd>
-					</div>
-				</div>
-			</div>
+<Dialog.Root bind:open={qrCodeOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{$_('paste_actions.qr_code.model.header')}</Dialog.Title>
+		</Dialog.Header>
+		<div class="flex justify-center p-2">
+			<QrCode data={page.url.href} />
 		</div>
-	</div>
-</div>
+	</Dialog.Content>
+</Dialog.Root>
 
-<div
-	id="passphrase"
-	class="overlay modal overlay-open:opacity-100 modal-middle hidden"
-	role="dialog"
-	tabindex="-1"
->
-	<div class="modal-dialog overlay-open:opacity-100 sm:max-w-md">
-		<div class="modal-content border-base-content/20 border">
-			<div class="modal-header">
-				<h1 class="modal-title">{$_('paste_actions.passphrase.model.header')}</h1>
-				<button type="button" class="btn btn-text btn-sm" onclick={() => passphraseOverlay.close()}>
-					✕
-				</button>
+<Dialog.Root bind:open={shortcutsOpen}>
+	<Dialog.Content class="sm:max-w-sm">
+		<Dialog.Header>
+			<Dialog.Title>{$_('shortcuts')}</Dialog.Title>
+		</Dialog.Header>
+		<div class="divide-border divide-y">
+			<div class="flex items-center justify-between py-2.5">
+				<span>{$_('paste_actions.share.button')}</span>
+				<Kbd.Group>
+					<Kbd.Root>Ctrl</Kbd.Root>
+					<span class="text-muted-foreground text-xs">+</span>
+					<Kbd.Root>X</Kbd.Root>
+				</Kbd.Group>
 			</div>
-			<div class="modal-body flex flex-col gap-4 p-6">
-				<p class="text-base-content/70 text-sm">{$_('paste_actions.passphrase.description')}</p>
-				<div
-					class="bg-base-content/5 flex items-center justify-between gap-2 rounded-lg p-3 font-mono text-sm break-all"
-				>
-					<span>{generatedPassphrase}</span>
-				</div>
-				<button class="btn btn-primary btn-sm w-full" onclick={copyPassphrase}>
-					<CopyIcon size={16} />
-					{passphraseCopied
-						? $_('paste_actions.passphrase.copied')
-						: $_('paste_actions.passphrase.copy')}
-				</button>
+			<div class="flex items-center justify-between py-2.5">
+				<span>{$_('paste_actions.clipboard.button')}</span>
+				<Kbd.Group>
+					<Kbd.Root>Ctrl</Kbd.Root>
+					<span class="text-muted-foreground text-xs">+</span>
+					<Kbd.Root>A</Kbd.Root>
+				</Kbd.Group>
+			</div>
+			<div class="flex items-center justify-between py-2.5">
+				<span>{$_('paste_actions.download.button')}</span>
+				<Kbd.Group>
+					<Kbd.Root>Ctrl</Kbd.Root>
+					<span class="text-muted-foreground text-xs">+</span>
+					<Kbd.Root>S</Kbd.Root>
+				</Kbd.Group>
 			</div>
 		</div>
-	</div>
-</div>
+	</Dialog.Content>
+</Dialog.Root>
 
-<div
-	id="send-paste"
-	class="overlay modal overlay-open:opacity-100 modal-middle hidden"
-	role="dialog"
-	tabindex="-1"
->
-	<div class="modal-dialog overlay-open:opacity-100 sm:max-w-md">
-		<div class="modal-content border-base-content/20 border">
-			<div class="modal-header">
-				<h1 class="modal-title">{$_('paste_actions.send_to_device.model.header')}</h1>
-				<button type="button" class="btn btn-text btn-sm" onclick={() => sendPasteOverlay.close()}>
-					✕
-				</button>
-			</div>
-			<div class="modal-body flex flex-col gap-4 p-6">
-				{#if senderMasterKey}
-					<PasteShareSender
-						pasteId={page.params.pasteId as string}
-						masterKey={senderMasterKey}
-						initialSession={senderSession}
-						active={sendPasteOpen}
-						oncancel={closeSendPaste}
-					/>
-				{/if}
-			</div>
+<Dialog.Root bind:open={passphraseOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{$_('paste_actions.passphrase.model.header')}</Dialog.Title>
+		</Dialog.Header>
+		<Dialog.Description>{$_('paste_actions.passphrase.description')}</Dialog.Description>
+		<div class="bg-foreground/5 rounded-lg p-3 font-mono text-sm break-all">
+			{generatedPassphrase}
 		</div>
-	</div>
-</div>
+		<Button class="w-full" onclick={copyPassphrase}>
+			<CopyIcon />
+			{passphraseCopied
+				? $_('paste_actions.passphrase.copied')
+				: $_('paste_actions.passphrase.copy')}
+		</Button>
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root bind:open={sendPasteOpen}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{$_('paste_actions.send_to_device.model.header')}</Dialog.Title>
+		</Dialog.Header>
+		{#if senderMasterKey}
+			<PasteShareSender
+				pasteId={page.params.pasteId as string}
+				masterKey={senderMasterKey}
+				initialSession={senderSession}
+				oncancel={() => (sendPasteOpen = false)}
+			/>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
 
 {#if pasteDownloading}
 	<Loading />
@@ -662,204 +590,108 @@
 		class={`flex flex-col gap-4 p-4 pb-24 sm:p-6 md:pb-6 ${localStored?.accessKey && !$rawModeStore ? 'md:grid md:grid-cols-[minmax(0,1fr)_16rem] md:grid-rows-[auto_1fr]' : ''}`}
 	>
 		{#if localStored && localStored.accessKey && !$rawModeStore}
-			<div
-				class="card border-base-content/20 flex w-full flex-col gap-4 rounded-lg border p-5 md:col-start-2 md:row-start-2 md:self-start"
-			>
-				<div class="border-base-content/10 border-b pb-3">
-					<button
-						type="button"
-						class="flex w-full items-center justify-between text-left md:pointer-events-none"
-						aria-expanded={settingsOpen}
-						onclick={() => (settingsOpen = !settingsOpen)}
-					>
-						<span class="text-base-content text-lg font-semibold">{$_('paste_owner')}</span>
-						<span class="md:hidden" aria-hidden="true">{settingsOpen ? '−' : '+'}</span>
-					</button>
-				</div>
-				<div class={settingsOpen ? 'flex flex-col gap-4 md:contents' : 'hidden md:contents'}>
-					<form onsubmit={setName}>
-						<label class="label label-text mb-1.5" for="name-paste"
-							>{$_('paste_actions.rename.button')}</label
+			<Card.Root
+				class="w-full [--card-spacing:--spacing(5)] md:col-start-2 md:row-start-2 md:self-start"
+				><Card.Content class="flex flex-col gap-4">
+					<div class="border-border border-b pb-3">
+						<button
+							type="button"
+							class="flex w-full items-center justify-between text-left md:pointer-events-none"
+							aria-expanded={settingsOpen}
+							onclick={() => (settingsOpen = !settingsOpen)}
 						>
-						<div class="flex items-center gap-1">
-							<input
-								bind:value={pasteName}
-								type="text"
-								class="input h-9 flex-1 text-sm"
-								id="name-paste"
+							<span class="text-foreground text-lg font-semibold">{$_('paste_owner')}</span>
+							<span class="md:hidden" aria-hidden="true">{settingsOpen ? '−' : '+'}</span>
+						</button>
+					</div>
+					<div class={settingsOpen ? 'flex flex-col gap-4 md:contents' : 'hidden md:contents'}>
+						<form onsubmit={setName}>
+							<Label class="mb-2" for="name-paste">{$_('paste_actions.rename.button')}</Label>
+							<div class="flex items-center gap-1">
+								<Input
+									bind:value={pasteName}
+									type="text"
+									class="flex-1"
+									id="name-paste"
+									disabled={!!pendingAction}
+								/>
+								<Button type="submit" disabled={!!pendingAction || !pasteName}
+									>{pendingAction === 'rename' ? 'Saving…' : 'Save'}</Button
+								>
+							</div>
+						</form>
+
+						<div>
+							<Label class="mb-2" for="delete-after">{$_('paste_actions.expire.button')}</Label>
+							<ExpirySelect
+								id="delete-after"
+								value={expireAfter}
+								onchange={setExpire}
 								disabled={!!pendingAction}
 							/>
-							<button
-								type="submit"
-								class="btn btn-primary btn-sm"
-								disabled={!!pendingAction || !pasteName}
-								>{pendingAction === 'rename' ? 'Saving…' : 'Save'}</button
-							>
 						</div>
-					</form>
 
-					<div>
-						<label class="label label-text mb-1.5" for="delete-after"
-							>{$_('paste_actions.expire.button')}</label
-						>
-						<Select
-							items={pasteDeletionTimes()}
-							clearable={false}
-							disabled={!!pendingAction}
-							bind:value={expireTime}
-							onchange={setExpire}
-						/>
-					</div>
-
-					<div>
-						<label class="label label-text mb-1.5" for="lang">{$_('paste_actions.language')}</label>
-						<Select
-							items={Object.keys(supportedLangs).map((lang) => ({ label: lang, value: lang }))}
-							clearable={false}
-							disabled={!!pendingAction}
-							bind:value={selectedLang}
-							onchange={setLang}
-							placeholder="Auto-detect language"
-						/>
-					</div>
-
-					<div class="flex items-center justify-between">
-						<span class="label-text">{$_('paste_actions.wrap_words')}</span>
-						<input
-							type="checkbox"
-							class="checkbox checkbox-primary checkbox-sm"
-							id="wrap-words"
-							bind:checked={preWrap}
-							onchange={setPreWrap}
-							disabled={!!pendingAction}
-						/>
-					</div>
-
-					<div class="border-base-content/10 flex flex-col gap-2 border-t pt-3">
-						{#if hasPassphrase}
-							<div
-								id="remove-passphrase-popover"
-								class="tooltip --prevent-on-load-init relative w-full"
-								bind:this={removePassphrasePopoverElement}
-							>
-								<div class="tooltip-toggle w-full">
-									<button
-										type="button"
-										class="btn btn-primary btn-sm w-full"
-										disabled={!!pendingAction}
-										aria-expanded={removePassphraseConfirmOpen}
-										aria-controls="remove-passphrase-confirmation"
-										onclick={() => (removePassphraseConfirmOpen = !removePassphraseConfirmOpen)}
-									>
-										<TrashIcon size={16} /> Remove passphrase
-									</button>
-									{#if removePassphraseConfirmOpen}
-										<div
-											id="remove-passphrase-confirmation"
-											class="tooltip-content"
-											style="visibility: visible; opacity: 1; position: absolute; bottom: calc(100% + 0.5rem); right: 0; left: auto; top: auto;"
-											role="dialog"
-											aria-label="Confirm passphrase removal"
-										>
-											<div
-												class="tooltip-body bg-base-100 border-base-content/15 w-64 rounded-lg border p-4 text-start shadow-lg"
-											>
-												<p class="text-base-content font-medium">Remove the passphrase?</p>
-												<p class="text-base-content/70 mt-1 text-sm">
-													Anyone with the paste link will be able to open it.
-												</p>
-												<div class="mt-4 flex justify-end gap-2">
-													<button
-														type="button"
-														class="btn btn-ghost btn-sm"
-														onclick={() => (removePassphraseConfirmOpen = false)}>Cancel</button
-													>
-													<button
-														type="button"
-														class="btn btn-error btn-sm"
-														onclick={removePassphrase}
-														disabled={!!pendingAction}
-													>
-														{pendingAction === 'passphrase' ? 'Removing…' : 'Remove'}
-													</button>
-												</div>
-											</div>
-										</div>
-									{/if}
-								</div>
-							</div>
-						{:else}
-							<button
-								class="btn btn-primary btn-sm w-full"
-								onclick={setPassphrase}
+						<div>
+							<Label class="mb-2" for="lang">{$_('paste_actions.language')}</Label>
+							<LanguageCombobox
+								id="lang"
+								languages={Object.keys(supportedLangs)}
+								value={selectedLang}
+								onchange={setLang}
 								disabled={!!pendingAction}
-							>
-								<KeyIcon size={16} />
-								{$_('paste_actions.passphrase.button')}</button
-							>
-						{/if}
+							/>
+						</div>
 
-						<button
-							class="btn btn-ghost btn-sm w-full"
-							onclick={() => {
-								shortcutsOverlay.open();
-							}}
-						>
-							<CommandIcon size={16} /> {$_('shortcuts')}</button
-						>
+						<div class="flex items-center justify-between">
+							<Label for="wrap-words">{$_('paste_actions.wrap_words')}</Label>
+							<Checkbox
+								id="wrap-words"
+								checked={preWrap}
+								onCheckedChange={setPreWrap}
+								disabled={!!pendingAction}
+							/>
+						</div>
 
-						<div
-							id="delete-paste-popover"
-							class="tooltip --prevent-on-load-init relative mt-1 w-full"
-							bind:this={deletePopoverElement}
-						>
-							<div class="tooltip-toggle w-full">
-								<button
-									type="button"
-									class="btn btn-error btn-outline btn-sm w-full"
-									aria-expanded={deleteConfirmOpen}
-									aria-controls="delete-paste-confirmation"
-									onclick={() => (deleteConfirmOpen = !deleteConfirmOpen)}
+						<div class="border-border flex flex-col gap-2 border-t pt-3">
+							{#if hasPassphrase}
+								<ConfirmPopover
+									bind:open={removePassphraseConfirmOpen}
+									title="Remove the passphrase?"
+									description="Anyone with the paste link will be able to open it."
+									confirmLabel={pendingAction === 'passphrase' ? 'Removing…' : 'Remove'}
+									disabled={!!pendingAction}
+									busy={!!pendingAction}
+									onconfirm={removePassphrase}
 								>
-									<TrashIcon size={16} />
-									{$_('paste_actions.delete.button')}
-								</button>
-								{#if deleteConfirmOpen}
-									<div
-										id="delete-paste-confirmation"
-										class="tooltip-content"
-										style="visibility: visible; opacity: 1; position: absolute; bottom: calc(100% + 0.5rem); right: 0; left: auto; top: auto;"
-										role="dialog"
-										aria-label="Confirm paste deletion"
-									>
-										<div
-											class="tooltip-body bg-base-100 border-base-content/15 w-64 rounded-lg border p-4 text-start shadow-lg"
-										>
-											<p class="text-base-content font-medium">Delete this paste?</p>
-											<p class="text-base-content/70 mt-1 text-sm">This cannot be undone.</p>
-											<div class="mt-4 flex justify-end gap-2">
-												<button
-													type="button"
-													class="btn btn-ghost btn-sm"
-													onclick={() => (deleteConfirmOpen = false)}>Cancel</button
-												>
-												<button
-													type="button"
-													class="btn btn-error btn-sm"
-													onclick={deletePaste}
-													disabled={deleting}
-												>
-													{deleting ? 'Deleting…' : 'Delete'}
-												</button>
-											</div>
-										</div>
-									</div>
-								{/if}
-							</div>
+									<TrashIcon /> Remove passphrase
+								</ConfirmPopover>
+							{:else}
+								<Button class="w-full" onclick={setPassphrase} disabled={!!pendingAction}>
+									<KeyIcon size={16} />
+									{$_('paste_actions.passphrase.button')}</Button
+								>
+							{/if}
+
+							<Button variant="ghost" class="w-full" onclick={() => (shortcutsOpen = true)}>
+								<CommandIcon size={16} /> {$_('shortcuts')}</Button
+							>
+
+							<ConfirmPopover
+								bind:open={deleteConfirmOpen}
+								variant="destructive"
+								title="Delete this paste?"
+								description="This cannot be undone."
+								confirmLabel={deleting ? 'Deleting…' : 'Delete'}
+								busy={deleting}
+								onconfirm={deletePaste}
+							>
+								<TrashIcon />
+								{$_('paste_actions.delete.button')}
+							</ConfirmPopover>
 						</div>
 					</div>
-				</div>
-			</div>
+				</Card.Content></Card.Root
+			>
 		{/if}
 
 		<div class="contents">
@@ -867,110 +699,55 @@
 				{#if !$rawModeStore}
 					<div class="mb-4">
 						<h1
-							class="text-base-content truncate text-xl font-semibold"
+							class="text-foreground truncate text-xl font-semibold"
 							title={pasteName ?? 'Untitled paste'}
 						>
 							{pasteName ?? 'Untitled paste'}
 						</h1>
-						<div class="text-base-content/60 mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-							{#if selectedLang}<span>{selectedLang.label}</span>{/if}
+						<div class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+							{#if selectedLang}<span>{selectedLang}</span>{/if}
 							{#if data.created}<span>Created {new Date(data.created).toLocaleDateString()}</span
 								>{/if}
-							{#if expireTime}<span>Expires: {expireTime.label}</span>{/if}
+							{#if expireLabel}<span>Expires: {expireLabel}</span>{/if}
 						</div>
 					</div>
 				{/if}
 				<div class="mb-3 max-w-full">
 					<div class="grid auto-rows-fr grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-						<button
-							type="button"
-							class="btn btn-soft btn-sm h-auto min-h-10 min-w-0 whitespace-normal sm:min-h-8"
-							onclick={copyCode}
-							title={$_('paste_actions.clipboard.button')}
-							aria-label={$_('paste_actions.clipboard.button')}
-						>
-							<svg
-								class="h-4 w-4 shrink-0"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path
-									d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-								/></svg
-							>
-							<span class="min-w-0 break-words">{$_('paste_actions.clipboard.button')}</span>
-						</button>
-						<button
-							type="button"
-							class="btn btn-soft btn-sm h-auto min-h-10 min-w-0 whitespace-normal sm:min-h-8"
-							onclick={downloadPaste}
-							title={$_('paste_actions.download.button')}
-							aria-label={$_('paste_actions.download.button')}
-						>
-							<svg
-								class="h-4 w-4 shrink-0"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline
-									points="7 10 12 15 17 10"
-								/><line x1="12" y1="15" x2="12" y2="3" /></svg
-							>
-							<span class="min-w-0 break-words">{$_('paste_actions.download.button')}</span>
-						</button>
-						<button
-							type="button"
-							class="btn btn-soft btn-sm h-auto min-h-10 min-w-0 whitespace-normal sm:min-h-8"
-							onclick={sharePaste}
-						>
-							<ShareIcon size={16} />
-							<span class="min-w-0 break-words">{$_('paste_actions.share.button')}</span>
-						</button>
-						<button
-							type="button"
-							class="btn btn-soft btn-sm h-auto min-h-10 min-w-0 whitespace-normal sm:min-h-8"
-							onclick={() => qrCodeOverlay.open()}
-						>
-							<QrCodeIcon size={16} />
-							<span class="min-w-0 break-words">{$_('paste_actions.qr_code.button')}</span>
-						</button>
-						<button
-							type="button"
-							class="btn btn-soft btn-sm h-auto min-h-10 min-w-0 whitespace-normal sm:min-h-8"
-							onclick={() => void openSendPaste()}
-							title={$_('paste_actions.send_to_device.button')}
-							aria-label={$_('paste_actions.send_to_device.button')}
-						>
-							<SendIcon size={16} />
-							<span class="min-w-0 break-words">{$_('paste_actions.send_to_device.button')}</span>
-						</button>
+						{@render pasteAction(CopyIcon, $_('paste_actions.clipboard.button'), copyCode)}
+						{@render pasteAction(DownloadIcon, $_('paste_actions.download.button'), downloadPaste)}
+						{@render pasteAction(ShareIcon, $_('paste_actions.share.button'), sharePaste)}
+						{@render pasteAction(
+							QrCodeIcon,
+							$_('paste_actions.qr_code.button'),
+							() => (qrCodeOpen = true)
+						)}
+						{@render pasteAction(
+							SendIcon,
+							$_('paste_actions.send_to_device.button'),
+							openSendPaste
+						)}
 						{#if isMarkdown && !$rawModeStore}
-							<button
-								type="button"
-								class="btn btn-soft btn-sm h-auto min-h-10 min-w-0 whitespace-normal sm:min-h-8"
-								onclick={() => (showRenderedMarkdown = !showRenderedMarkdown)}
-							>
-								{showRenderedMarkdown
+							{@render pasteAction(
+								showRenderedMarkdown ? CodeIcon : EyeIcon,
+								showRenderedMarkdown
 									? $_('paste_actions.show_code')
-									: $_('paste_actions.render_markdown')}
-							</button>
+									: $_('paste_actions.render_markdown'),
+								() => (showRenderedMarkdown = !showRenderedMarkdown)
+							)}
 						{/if}
-						<button
-							type="button"
-							class="btn btn-soft btn-sm h-auto min-h-10 min-w-0 whitespace-normal sm:min-h-8"
-							onclick={() => rawModeStore.set(!$rawModeStore)}
-						>
-							{$rawModeStore ? $_('paste_actions.exit_raw_mode') : $_('paste_actions.raw_mode')}
-						</button>
+						{@render pasteAction(
+							$rawModeStore ? MinimizeIcon : TextIcon,
+							$rawModeStore ? $_('paste_actions.exit_raw_mode') : $_('paste_actions.raw_mode'),
+							() => rawModeStore.set(!$rawModeStore)
+						)}
 					</div>
 				</div>
 			</div>
 			<div
 				class={$rawModeStore
 					? 'min-w-0 overflow-x-auto md:col-start-1 md:row-start-2'
-					: 'border-base-content/10 min-w-0 overflow-x-auto rounded-lg border md:col-start-1 md:row-start-2'}
+					: 'border-border min-w-0 overflow-x-auto rounded-lg border md:col-start-1 md:row-start-2'}
 			>
 				{#if showRenderedMarkdown && !$rawModeStore}
 					<div class="markdown-render p-4 sm:p-6">

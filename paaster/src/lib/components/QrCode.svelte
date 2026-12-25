@@ -16,13 +16,13 @@
 		if (typeof document !== 'undefined') {
 			$themeStore;
 			const primary = getComputedStyle(document.documentElement)
-				.getPropertyValue('--color-primary')
+				.getPropertyValue('--primary')
 				.trim();
-			const base100 = getComputedStyle(document.documentElement)
-				.getPropertyValue('--color-base-100')
+			const background = getComputedStyle(document.documentElement)
+				.getPropertyValue('--background')
 				.trim();
 			moduleFill = oklchToHex(primary);
-			backgroundFill = oklchToHex(base100);
+			backgroundFill = oklchToHex(background);
 		}
 	});
 </script>

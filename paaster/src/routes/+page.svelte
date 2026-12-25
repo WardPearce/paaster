@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { goto } from '$app/navigation';
 	import { savePaste } from '#lib/client/paste';
 	import { deriveNewKeyFromMaster, secretBoxEncryptFromMaster } from '#lib/client/sodiumWrapped';
@@ -6,37 +7,28 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import { CHUNK_SIZE } from '#lib/consts';
 	import sodium from 'libsodium-wrappers-sumo';
-	import Dropzone from 'svelte-file-dropzone';
+	import FileDropzone from '#lib/components/FileDropzone.svelte';
 	import { _ } from '#lib/i18n/index';
 	import { get } from 'svelte/store';
 	import { resolve } from '$app/paths';
-	import KeyboardIcon from 'lucide-svelte/icons/keyboard';
+	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import PasteShareReceiver from '#lib/components/PasteShareReceiver.svelte';
 
 	let codeTextArea: HTMLTextAreaElement | undefined = $state();
 	let pasteUploading = $state(false);
-	let isDragging = $state(false);
 	let showReceivePaste = $state(false);
 
-	async function onFileDropped(event: { detail: { acceptedFiles: File[] } }) {
-		if (!event.detail.acceptedFiles) {
+	async function onFileDropped(file: File) {
+		let contents: string;
+		try {
+			contents = await file.text();
+		} catch {
+			// Folders are dropped as files that can't be read.
+			getToast().error(get(_)('upload_failed'));
 			return;
 		}
 
-		isDragging = false;
-
-		await uploadPaste(
-			await event.detail.acceptedFiles[0].text(),
-			event.detail.acceptedFiles[0].name
-		);
-	}
-
-	function onDragEnter() {
-		isDragging = true;
-	}
-
-	function onDragLeave() {
-		isDragging = false;
+		await uploadPaste(contents, file.name);
 	}
 
 	async function onCodePasted() {
@@ -168,48 +160,39 @@
 {:else}
 	<div class="flex flex-col p-4 sm:p-6">
 		{#if showReceivePaste}
-			<div class="border-base-content/10 bg-base-content/5 mb-4 rounded-xl border p-4">
+			<div class="border-border bg-foreground/5 mb-4 rounded-xl border p-4">
 				<div class="mb-2 flex items-center justify-between">
-					<h2 class="text-base-content text-sm font-semibold">
+					<h2 class="text-foreground text-sm font-semibold">
 						{$_('quickShare.receiveTitle')}
 					</h2>
-					<button
-						type="button"
-						class="btn btn-soft btn-xs"
-						onclick={() => (showReceivePaste = false)}
-					>
+					<Button variant="secondary" size="sm" onclick={() => (showReceivePaste = false)}>
 						✕
-					</button>
+					</Button>
 				</div>
-				<p class="text-base-content/70 mb-4 text-sm">{$_('quickShare.receiveSubtitle')}</p>
+				<p class="text-muted-foreground mb-4 text-sm">{$_('quickShare.receiveSubtitle')}</p>
 				<PasteShareReceiver />
 			</div>
 		{:else}
 			<button
 				type="button"
-				class="text-base-content/60 hover:text-base-content hover:border-base-content/30 border-base-content/10 mb-4 inline-flex items-center gap-2 self-start rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+				class="text-muted-foreground hover:text-foreground hover:border-foreground/30 border-border mb-4 inline-flex items-center gap-2 self-start rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
 				onclick={() => (showReceivePaste = true)}
 			>
 				<KeyboardIcon size={14} />
 				{$_('quickShare.receive')}
 			</button>
 		{/if}
-		<Dropzone
-			on:drop={onFileDropped}
-			on:dragenter={onDragEnter}
-			on:dragleave={onDragLeave}
-			multiple={false}
-			noClick={true}
-			disableDefaultStyles={true}
-		>
-			<textarea
-				oninput={onCodePasted}
-				bind:this={codeTextArea}
-				autofocus
-				class="textarea placeholder:text-base-content/25 focus:border-primary h-[90vh] resize-none rounded-xl border-2 bg-transparent p-6 font-mono text-base leading-relaxed transition-colors focus:outline-none {isDragging
-					? 'border-primary bg-primary/5 border-dashed'
-					: 'border-base-content/10'}"
-				placeholder={$_('create.input')}></textarea>
-		</Dropzone>
+		<FileDropzone onfile={onFileDropped}>
+			{#snippet children({ dragging })}
+				<textarea
+					oninput={onCodePasted}
+					bind:this={codeTextArea}
+					autofocus
+					class="placeholder:text-foreground/25 focus:border-primary block h-[90vh] w-full resize-none rounded-xl border-2 bg-transparent p-6 font-mono text-base leading-relaxed transition-colors focus:outline-none {dragging
+						? 'border-primary bg-primary/5 border-dashed'
+						: 'border-border'}"
+					placeholder={$_('create.input')}></textarea>
+			{/snippet}
+		</FileDropzone>
 	</div>
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { _ } from '#lib/i18n/index';
@@ -12,7 +13,7 @@
 		registerPasteShareReceiver,
 		pasteShareTtlMs
 	} from '#lib/client/pasteShare';
-	import CheckCircle2Icon from 'lucide-svelte/icons/check-circle-2';
+	import CheckCircle2Icon from '@lucide/svelte/icons/check-circle-2';
 
 	let phase = $state<'entering' | 'connecting' | 'waiting' | 'success' | 'error'>('entering');
 	let errorMessage = $state('');
@@ -149,7 +150,7 @@
 			autocapitalize="characters"
 			spellcheck="false"
 			maxlength="8"
-			class="text-base-content bg-base-content/5 border-base-content/20 focus:border-primary h-16 w-full rounded-xl border text-center font-mono text-3xl tracking-[0.5em] uppercase focus:outline-none"
+			class="text-foreground bg-foreground/5 border-border focus:border-primary h-16 w-full rounded-xl border text-center font-mono text-3xl tracking-[0.5em] uppercase focus:outline-none"
 			placeholder="ABCDEFGH"
 			value={code}
 			oninput={onInput}
@@ -160,19 +161,19 @@
 			}}
 		/>
 
-		<p class="text-base-content/70 text-center text-sm">{$_('quickShare.codeLocation')}</p>
+		<p class="text-muted-foreground text-center text-sm">{$_('quickShare.codeLocation')}</p>
 
 		{#if phase === 'error'}
-			<p class="text-error text-sm">{errorMessage}</p>
+			<p class="text-destructive text-sm">{errorMessage}</p>
 		{/if}
 	{:else if phase === 'connecting'}
 		<div class="flex flex-col items-center gap-2 text-center">
-			<span class="loading loading-spinner loading-md"></span>
+			<Spinner class="size-6" />
 			<span>{$_('quickShare.connecting')}</span>
 		</div>
 	{:else if phase === 'waiting'}
 		<div class="flex flex-col items-center gap-2 text-center">
-			<span class="loading loading-spinner loading-md"></span>
+			<Spinner class="size-6" />
 			<span>{$_('quickShare.waiting')}</span>
 		</div>
 	{:else if phase === 'success'}

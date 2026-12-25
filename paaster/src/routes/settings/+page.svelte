@@ -1,4 +1,10 @@
 <script lang="ts">
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import ExpirySelect from '#lib/components/ExpirySelect.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { goto } from '$app/navigation';
 	import { localDb } from '#lib/client/dexie';
 	import { secretBoxEncryptFromMaster } from '#lib/client/sodiumWrapped';
@@ -13,9 +19,7 @@
 	import { _ } from '#lib/i18n/index';
 	import { relativeDate } from '#lib/client/date';
 	import { get } from 'svelte/store';
-	import { pasteDeletionTimes } from '#lib/client/paste';
 	import { resolve } from '$app/paths';
-	import Select from 'svelte-select';
 
 	let { data }: { data: { expireAfter: number; username: string } } = $props();
 
@@ -52,12 +56,8 @@
 		return sodium.to_base64(serverSidePw);
 	}
 
-	let defaultPasteDelectionTime:
-		| {
-				value: number;
-				label: string;
-		  }
-		| undefined = $state(pasteDeletionTimes().find((time) => time.value === data.expireAfter));
+	// svelte-ignore state_referenced_locally
+	let defaultExpiry = $state(data.expireAfter);
 
 	let twoFactorSecret: string | undefined = $state();
 	let twoFactorURI: string | undefined = $state();
@@ -246,11 +246,11 @@
 		isLoading = false;
 	}
 
-	async function setDefaultPasteExpiry() {
-		if (!defaultPasteDelectionTime) return;
+	async function setDefaultPasteExpiry(expireAfter: number) {
+		defaultExpiry = expireAfter;
 
 		const payload = new FormData();
-		payload.append('expireAfter', defaultPasteDelectionTime.value.toString());
+		payload.append('expireAfter', expireAfter.toString());
 
 		await fetch('/api/account/defaults', { method: 'POST', body: payload });
 	}
@@ -365,10 +365,10 @@
 	<Loading />
 {:else}
 	<div class="mx-auto max-w-2xl space-y-8 px-4 py-8 sm:px-6">
-		<div class="card border-base-content/20 border">
-			<div class="card-body p-6">
-				<h2 class="text-base-content text-xl font-semibold">{$_('themes')}</h2>
-				<div class="rounded-box mt-4 max-h-32 overflow-y-auto">
+		<Card.Root>
+			<Card.Content>
+				<h2 class="text-foreground text-xl font-semibold">{$_('themes')}</h2>
+				<div class="mt-4 max-h-32 overflow-y-auto rounded-lg">
 					<div class="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
 						{#each THEMES as theme (theme)}
 							<div class="flex flex-col items-center gap-1">
@@ -376,111 +376,88 @@
 									data-theme={theme}
 									onclick={async () => await setTheme(theme)}
 									role="presentation"
-									class={'bg-base-100 text-base-content w-full cursor-pointer rounded-xl border p-3 transition hover:scale-105 ' +
+									class={'bg-background text-foreground w-full cursor-pointer rounded-xl border p-3 transition hover:scale-105 ' +
 										($themeStore === theme
 											? 'border-primary shadow-primary/20 shadow-md'
-											: 'border-base-content/20 hover:border-base-content/40')}
+											: 'border-border hover:border-foreground/30')}
 								>
 									<div class="flex flex-wrap gap-1">
 										<div class="bg-primary h-3 w-5 rounded-full"></div>
-										<div class="bg-secondary h-3 w-5 rounded-full"></div>
-										<div class="bg-accent h-3 w-5 rounded-full"></div>
+										<div class="bg-brand-secondary h-3 w-5 rounded-full"></div>
+										<div class="bg-brand-accent h-3 w-5 rounded-full"></div>
 										<div class="bg-success h-3 w-5 rounded-full"></div>
-										<div class="bg-error h-3 w-5 rounded-full"></div>
+										<div class="bg-destructive h-3 w-5 rounded-full"></div>
 										<div class="bg-warning h-3 w-5 rounded-full"></div>
 										<div class="bg-info h-3 w-5 rounded-full"></div>
 									</div>
 								</div>
-								<span class="text-base-content/70 text-xs font-medium capitalize">{theme}</span>
+								<span class="text-muted-foreground text-xs font-medium capitalize">{theme}</span>
 							</div>
 						{/each}
 					</div>
 				</div>
-			</div>
-		</div>
+			</Card.Content>
+		</Card.Root>
 
-		<div class="card border-base-content/20 border">
-			<div class="card-body p-6">
-				<h2 class="text-base-content text-xl font-semibold">{$_('defaultPasteExpiry')}</h2>
+		<Card.Root>
+			<Card.Content>
+				<h2 class="text-foreground text-xl font-semibold">{$_('defaultPasteExpiry')}</h2>
 				<div class="mt-4 max-w-xs">
-					<Select
-						items={pasteDeletionTimes()}
-						clearable={false}
-						bind:value={defaultPasteDelectionTime}
+					<ExpirySelect
+						value={defaultExpiry}
 						onchange={setDefaultPasteExpiry}
+						aria-label={$_('defaultPasteExpiry')}
 					/>
 				</div>
-			</div>
-		</div>
+			</Card.Content>
+		</Card.Root>
 
 		{#if errorMsg}
-			<div class="alert alert-warning" role="alert">
+			<Alert.Root variant="destructive">
 				{errorMsg}
-			</div>
+			</Alert.Root>
 		{/if}
 
-		<div class="card border-base-content/20 border">
-			<div class="card-body p-6">
-				<h2 class="text-base-content text-xl font-semibold">{$_('account.passwordReset')}</h2>
+		<Card.Root>
+			<Card.Content>
+				<h2 class="text-foreground text-xl font-semibold">{$_('account.passwordReset')}</h2>
 				<form onsubmit={changePassword} class="mt-4 max-w-sm space-y-4">
 					<div>
-						<label class="label label-text mb-1" for="current-password"
-							>{$_('account.currentPassword')}</label
-						>
-						<input
-							bind:value={rawCurrentPassword}
-							type="password"
-							class="input w-full"
-							id="current-password"
-							required
-						/>
+						<Label class="mb-2" for="current-password">{$_('account.currentPassword')}</Label>
+						<Input bind:value={rawCurrentPassword} type="password" id="current-password" required />
 					</div>
 					<div>
-						<label class="label label-text mb-1" for="new-password"
-							>{$_('account.newPassword')}</label
-						>
-						<input
-							bind:value={rawPasswordReset}
-							type="password"
-							class="input w-full"
-							id="new-password"
-							required
-						/>
+						<Label class="mb-2" for="new-password">{$_('account.newPassword')}</Label>
+						<Input bind:value={rawPasswordReset} type="password" id="new-password" required />
 					</div>
-					<button class="btn btn-primary">{$_('account.changePassword')}</button>
+					<Button type="submit" size="lg">{$_('account.changePassword')}</Button>
 				</form>
-			</div>
-		</div>
+			</Card.Content>
+		</Card.Root>
 
-		<div class="card border-base-content/20 border">
-			<div class="card-body p-6">
-				<h2 class="text-base-content text-xl font-semibold">{$_('account.twoFactor.title')}</h2>
+		<Card.Root>
+			<Card.Content>
+				<h2 class="text-foreground text-xl font-semibold">{$_('account.twoFactor.title')}</h2>
 				{#if showTwoFactorPassword}
 					<div class="mt-4 max-w-xs space-y-3">
-						<p class="text-base-content/70 text-sm">
+						<p class="text-muted-foreground text-sm">
 							{twoFactorAction === 'enable'
 								? $_('account.twoFactor.enterPasswordEnable')
 								: $_('account.twoFactor.enterPasswordDisable')}
 						</p>
-						<label class="label label-text mb-1" for="two-factor-password"
-							>{$_('account.password')}</label
-						>
-						<input
-							bind:value={twoFactorPassword}
-							type="password"
-							class="input w-full"
-							id="two-factor-password"
-						/>
+						<Label class="mb-2" for="two-factor-password">{$_('account.password')}</Label>
+						<Input bind:value={twoFactorPassword} type="password" id="two-factor-password" />
 						<div class="flex gap-2">
-							<button
-								class="btn btn-primary"
+							<Button
+								size="lg"
 								onclick={twoFactorAction === 'enable' ? enable2FA : disable2FA}
 								disabled={twoFactorLoading || !twoFactorPassword}
 							>
 								{$_('account.confirm')}
-							</button>
-							<button
-								class="btn btn-ghost"
+							</Button>
+							<Button
+								variant="ghost"
+								size="lg"
 								onclick={() => {
 									showTwoFactorPassword = false;
 									twoFactorPassword = '';
@@ -488,153 +465,151 @@
 								}}
 							>
 								{$_('account.cancel')}
-							</button>
+							</Button>
 						</div>
 					</div>
 				{:else if twoFactorVerified}
-					<p class="text-base-content/70 mt-2 text-sm">{$_('account.twoFactor.enabled')}</p>
+					<p class="text-muted-foreground mt-2 text-sm">{$_('account.twoFactor.enabled')}</p>
 					<div class="mt-4">
-						<button class="btn btn-warning" onclick={disable2FA} disabled={twoFactorLoading}>
+						<Button
+							variant="destructive"
+							size="lg"
+							onclick={disable2FA}
+							disabled={twoFactorLoading}
+						>
 							{$_('account.twoFactor.disable')}
-						</button>
+						</Button>
 					</div>
 				{:else if twoFactorSecret && twoFactorURI}
-					<p class="text-base-content/70 mt-2 text-sm">{$_('account.twoFactor.description')}</p>
+					<p class="text-muted-foreground mt-2 text-sm">{$_('account.twoFactor.description')}</p>
 					<div class="mt-4 flex justify-center">
 						<QrCode data={twoFactorURI} width={200} height={200} />
 					</div>
 					<div class="mt-4 flex items-center gap-2">
-						<span class="text-base-content/70 text-sm">{$_('account.twoFactor.secret')}:</span>
-						<code class="bg-base-200 rounded px-2 py-1 font-mono text-sm">{twoFactorSecret}</code>
-						<button class="btn btn-xs" onclick={copySecret}>
+						<span class="text-muted-foreground text-sm">{$_('account.twoFactor.secret')}:</span>
+						<code class="bg-muted rounded px-2 py-1 font-mono text-sm">{twoFactorSecret}</code>
+						<Button variant="secondary" size="sm" onclick={copySecret}>
 							{secretCopied ? $_('account.twoFactor.copied') : $_('account.twoFactor.copy')}
-						</button>
+						</Button>
 					</div>
 					<form onsubmit={verify2FA} class="mt-4 max-w-xs space-y-3">
-						<p class="text-base-content/70 text-sm">{$_('account.twoFactor.enterCode')}</p>
-						<input
+						<p class="text-muted-foreground text-sm">{$_('account.twoFactor.enterCode')}</p>
+						<Input
 							bind:value={twoFactorToken}
 							type="text"
-							class="input w-full"
 							maxlength={6}
 							placeholder="000000"
 							inputmode="numeric"
 							pattern="[0-9]*"
 						/>
 						{#if twoFactorVerifyError}
-							<div class="alert alert-error py-2 text-sm" role="alert">
+							<Alert.Root variant="destructive">
 								{twoFactorVerifyError}
-							</div>
+							</Alert.Root>
 						{/if}
 						<div class="flex gap-2">
-							<button
-								class="btn btn-primary"
+							<Button
+								size="lg"
 								type="submit"
 								disabled={twoFactorLoading || twoFactorToken.length !== 6}
 							>
 								{$_('account.twoFactor.verify')}
-							</button>
-							<button
-								class="btn btn-ghost"
-								type="button"
+							</Button>
+							<Button
+								variant="ghost"
+								size="lg"
 								onclick={cancel2FASetup}
 								disabled={twoFactorLoading}
 							>
 								{$_('account.twoFactor.cancelSetup')}
-							</button>
+							</Button>
 						</div>
 					</form>
 				{:else}
-					<p class="text-base-content/70 mt-2 text-sm">{$_('account.twoFactor.notConfigured')}</p>
+					<p class="text-muted-foreground mt-2 text-sm">{$_('account.twoFactor.notConfigured')}</p>
 					<div class="mt-4">
-						<button class="btn btn-primary" onclick={enable2FA} disabled={twoFactorLoading}>
+						<Button size="lg" onclick={enable2FA} disabled={twoFactorLoading}>
 							{$_('account.twoFactor.enable')}
-						</button>
+						</Button>
 					</div>
 				{/if}
-			</div>
-		</div>
+			</Card.Content>
+		</Card.Root>
 
-		<div class="card border-base-content/20 border">
-			<div class="card-body p-6">
-				<h2 class="text-base-content text-xl font-semibold">{$_('sessions.title')}</h2>
+		<Card.Root>
+			<Card.Content>
+				<h2 class="text-foreground text-xl font-semibold">{$_('sessions.title')}</h2>
 				<div class="mt-4 space-y-3">
 					{#each sessions as session (session.id)}
 						<div
-							class="border-base-content/10 flex items-center justify-between rounded-lg border p-3 {session.current
+							class="border-border flex items-center justify-between rounded-lg border p-3 {session.current
 								? 'border-primary/30'
 								: ''}"
 						>
 							<div class="min-w-0 flex-1">
-								<p class="text-base-content font-medium">
+								<p class="text-foreground font-medium">
 									{session.current
 										? `${$_('sessions.current')} (${session.sessionId})`
 										: session.sessionId}
 								</p>
-								<div class="text-base-content/50 mt-0.5 space-y-0.5 text-xs">
+								<div class="text-muted-foreground mt-0.5 space-y-0.5 text-xs">
 									<p>{$_('sessions.created', { date: relativeDate(session.created) })}</p>
 									<p>{$_('sessions.lastUsed', { date: relativeDate(session.lastUsed) })}</p>
 									<p>{$_('sessions.expires', { date: relativeDate(session.expiresAt) })}</p>
 								</div>
 							</div>
 							{#if !session.current}
-								<button
-									class="btn btn-error btn-xs"
+								<Button
+									variant="destructive"
+									size="sm"
 									disabled={revokingSession === session.id}
 									onclick={() => revokeSession(session.id)}
 								>
 									{revokingSession === session.id ? $_('sessions.revoking') : $_('sessions.revoke')}
-								</button>
+								</Button>
 							{/if}
 						</div>
 					{/each}
 					{#if sessions.length === 0}
-						<p class="text-base-content/50 text-sm">{$_('sessions.noOtherSessions')}</p>
+						<p class="text-muted-foreground text-sm">{$_('sessions.noOtherSessions')}</p>
 					{/if}
 				</div>
-			</div>
-		</div>
+			</Card.Content>
+		</Card.Root>
 
-		<div class="card border-base-content/20 border">
-			<div class="card-body p-6">
-				<h2 class="text-base-content text-xl font-semibold">{$_('account.deleteAccount')}</h2>
+		<Card.Root>
+			<Card.Content>
+				<h2 class="text-foreground text-xl font-semibold">{$_('account.deleteAccount')}</h2>
 				<form onsubmit={deleteAccount} class="mt-4 max-w-sm space-y-4">
 					<div>
-						<label class="label label-text mb-1" for="delete-password"
-							>{$_('account.password')}</label
-						>
-						<input
-							bind:value={deletePassword}
-							type="password"
-							class="input w-full"
-							id="delete-password"
-							required
-						/>
+						<Label class="mb-2" for="delete-password">{$_('account.password')}</Label>
+						<Input bind:value={deletePassword} type="password" id="delete-password" required />
 					</div>
 					<div>
-						<label class="label label-text mb-1" for="username"
+						<Label class="mb-2" for="username"
 							>{$_('account.deleteConfirm', {
 								content: accountDeletionConfirmText
-							})}</label
+							})}</Label
 						>
-						<input
+						<Input
 							bind:value={accountDeleteConfirm}
 							type="text"
-							class="input w-full"
 							id="username"
-							class:border-warning={accountDeleteConfirm !== accountDeletionConfirmText &&
-								accountDeleteConfirm}
-							class:border-success={accountDeleteConfirm === accountDeletionConfirmText}
+							class={accountDeleteConfirm === accountDeletionConfirmText
+								? 'border-success'
+								: accountDeleteConfirm && 'border-warning'}
 						/>
 					</div>
-					<button
-						class="btn btn-warning"
+					<Button
+						type="submit"
+						variant="destructive"
+						size="lg"
 						disabled={accountDeleteConfirm !== accountDeletionConfirmText || !deletePassword}
 					>
 						{$_('account.deleteAccount')}
-					</button>
+					</Button>
 				</form>
-			</div>
-		</div>
+			</Card.Content>
+		</Card.Root>
 	</div>
 {/if}

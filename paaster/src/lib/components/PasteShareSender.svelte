@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { _ } from '#lib/i18n/index';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import {
 		cancelPasteShareSession,
@@ -10,21 +11,19 @@
 		type PasteSharePayload
 	} from '#lib/client/pasteShare';
 	import { getToast } from '#lib/client/toasts';
-	import SendIcon from 'lucide-svelte/icons/send';
-	import SmartphoneIcon from 'lucide-svelte/icons/smartphone';
-	import CheckCircle2Icon from 'lucide-svelte/icons/check-circle-2';
+	import SendIcon from '@lucide/svelte/icons/send';
+	import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
+	import CheckCircle2Icon from '@lucide/svelte/icons/check-circle-2';
 
 	let {
 		pasteId,
 		masterKey,
 		initialSession = null,
-		active = true,
 		oncancel
 	}: {
 		pasteId: string;
 		masterKey: string;
 		initialSession?: { code: string; expires: string } | null;
-		active?: boolean;
 		oncancel?: () => void;
 	} = $props();
 
@@ -47,27 +46,12 @@
 		expiresAt = expiryValue.getTime();
 		receiverPublicKey = null;
 		phase = 'showing';
+		startPolling();
+		startClock();
 	}
 
-	$effect(() => {
-		if (!initialSession) return;
-		if (code === initialSession.code) return;
-
-		startSession(initialSession.code, new Date(initialSession.expires));
-	});
-
-	$effect(() => {
-		if (!active) {
-			stopPolling();
-			stopClock();
-			if (code) void cancelPasteShareSession(code);
-			return;
-		}
-
-		if (phase === 'showing' || phase === 'awaiting-send') {
-			startPolling();
-			startClock();
-		}
+	onMount(() => {
+		if (initialSession) startSession(initialSession.code, new Date(initialSession.expires));
 	});
 
 	async function generate() {
@@ -180,15 +164,17 @@
 	onDestroy(() => {
 		stopPolling();
 		stopClock();
+		// Closing the dialog unmounts this component, so the code must stop working here.
+		if (code) void cancelPasteShareSession(code);
 	});
 </script>
 
 {#if phase === 'idle'}
 	<div class="flex flex-col gap-4">
-		<button class="btn btn-primary btn-sm w-full" onclick={generate}>
+		<Button class="w-full" onclick={generate}>
 			<SmartphoneIcon size={16} />
 			{$_('quickShare.generate')}
-		</button>
+		</Button>
 	</div>
 {:else}
 	<div class="flex flex-col gap-4">
@@ -196,41 +182,41 @@
 			<div class="flex justify-center gap-2">
 				{#each code.split('') as char, index (index)}
 					<span
-						class="bg-base-content/5 border-base-content/20 text-base-content flex aspect-square max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg border font-mono text-2xl"
+						class="bg-foreground/5 border-border text-foreground flex aspect-square max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg border font-mono text-2xl"
 						>{char}</span
 					>
 				{/each}
 			</div>
 
-			<p class="text-base-content/70 text-sm">
+			<p class="text-muted-foreground text-sm">
 				{phase === 'awaiting-send'
 					? $_('quickShare.deviceConnected')
 					: $_('quickShare.waitingForDevice')}
 			</p>
 
-			<p class="text-base-content/70 text-sm">
+			<p class="text-muted-foreground text-sm">
 				{$_('quickShare.expiresIn', { seconds: remainingSeconds })}
 			</p>
 
 			<div class="flex gap-2">
 				{#if phase === 'awaiting-send'}
-					<button class="btn btn-primary btn-sm flex-1" onclick={send}>
+					<Button class="flex-1" onclick={send}>
 						<SendIcon size={16} />
 						{$_('quickShare.send')}
-					</button>
+					</Button>
 				{/if}
-				<button class="btn btn-ghost btn-sm flex-1" type="button" onclick={cancel}>
+				<Button variant="ghost" class="flex-1" onclick={cancel}>
 					{$_('quickShare.cancel')}
-				</button>
+				</Button>
 			</div>
 		{:else if phase === 'sent'}
 			<div class="text-primary flex items-center justify-center gap-2">
 				<CheckCircle2Icon size={20} />
 				<span>{$_('quickShare.sent')}</span>
 			</div>
-			<button class="btn btn-soft btn-sm w-full" type="button" onclick={() => void cancel()}>
+			<Button variant="secondary" class="w-full" onclick={() => void cancel()}>
 				{$_('quickShare.done')}
-			</button>
+			</Button>
 		{/if}
 	</div>
 {/if}
