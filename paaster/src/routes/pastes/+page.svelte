@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { relativeDate } from '#lib/client/date';
 	import { localDb, type Paste } from '#lib/client/dexie';
 	import { deletePaste } from '#lib/client/paste';
@@ -7,8 +8,8 @@
 	import sodium from 'libsodium-wrappers-sumo';
 	import { get } from 'svelte/store';
 	import { _ } from '#lib/i18n/index';
-	import FileTextIcon from 'lucide-svelte/icons/file-text';
-	import TrashIcon from 'lucide-svelte/icons/trash';
+	import FileTextIcon from '@lucide/svelte/icons/file-text';
+	import TrashIcon from '@lucide/svelte/icons/trash';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { PASTE_PAGE_SIZE } from '#lib/consts';
 	import { onMount } from 'svelte';
@@ -175,12 +176,12 @@
 	{#if !loaded}
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each [0, 1, 2, 3, 4, 5] as i (i)}
-				<div class="bg-base-100 border-base-content/10 animate-pulse rounded-xl border p-5">
-					<div class="bg-base-content/10 mb-2 h-5 w-3/4 rounded"></div>
-					<div class="bg-base-content/10 mb-4 h-4 w-1/3 rounded"></div>
+				<div class="bg-background border-border animate-pulse rounded-xl border p-5">
+					<div class="bg-foreground/10 mb-2 h-5 w-3/4 rounded"></div>
+					<div class="bg-foreground/10 mb-4 h-4 w-1/3 rounded"></div>
 					<div class="flex items-center gap-2">
-						<div class="bg-base-content/10 h-9 w-full rounded-lg"></div>
-						<div class="bg-base-content/10 h-9 w-9 rounded-lg"></div>
+						<div class="bg-foreground/10 h-9 w-full rounded-lg"></div>
+						<div class="bg-foreground/10 h-9 w-9 rounded-lg"></div>
 					</div>
 				</div>
 			{/each}
@@ -189,27 +190,28 @@
 		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each bookmarkedPastes as paste (paste.id)}
 				<div
-					class="bg-base-100 border-base-content/10 hover:border-base-content/20 flex flex-col justify-between rounded-xl border p-5 transition-all hover:shadow-sm"
+					class="bg-background border-border hover:border-foreground/30 flex flex-col justify-between rounded-xl border p-5 transition-all hover:shadow-sm"
 				>
 					<div>
 						<h3 class="break-text text-base leading-tight font-medium">
 							{paste.name || paste.id}
 						</h3>
-						<p class="text-base-content/50 mt-1.5 text-sm">
+						<p class="text-muted-foreground mt-1.5 text-sm">
 							{relativeDate(paste.created)}
 						</p>
 					</div>
 					<div class="mt-4 flex items-center gap-2">
-						<a href={`/${paste.id}#${paste.masterKey}`} class="btn btn-primary btn-sm flex-1">
+						<Button href={`/${paste.id}#${paste.masterKey}`} class="flex-1">
 							{$_('paste_actions.open')}
-						</a>
+						</Button>
 						{#if paste.accessKey}
-							<button
+							<Button
 								onclick={async () => await onPasteDelete(paste.id, paste.accessKey)}
-								class="btn btn-soft btn-sm btn-square"
+								variant="secondary"
+								size="icon"
 							>
 								<TrashIcon size={18} />
-							</button>
+							</Button>
 						{/if}
 					</div>
 				</div>
@@ -221,12 +223,12 @@
 				{#if loadingMore}
 					<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
 						{#each Array(3) as _, i (i)}
-							<div class="bg-base-100 border-base-content/10 animate-pulse rounded-xl border p-5">
-								<div class="bg-base-content/10 mb-2 h-5 w-3/4 rounded"></div>
-								<div class="bg-base-content/10 mb-4 h-4 w-1/3 rounded"></div>
+							<div class="bg-background border-border animate-pulse rounded-xl border p-5">
+								<div class="bg-foreground/10 mb-2 h-5 w-3/4 rounded"></div>
+								<div class="bg-foreground/10 mb-4 h-4 w-1/3 rounded"></div>
 								<div class="flex items-center gap-2">
-									<div class="bg-base-content/10 h-9 w-full rounded-lg"></div>
-									<div class="bg-base-content/10 h-9 w-9 rounded-lg"></div>
+									<div class="bg-foreground/10 h-9 w-full rounded-lg"></div>
+									<div class="bg-foreground/10 h-9 w-9 rounded-lg"></div>
 								</div>
 							</div>
 						{/each}
@@ -236,8 +238,8 @@
 		{/if}
 	{:else}
 		<div class="flex flex-col items-center justify-center py-20">
-			<FileTextIcon class="text-base-content/20 size-16" />
-			<p class="text-base-content/50 mt-4 text-lg">{$_('no_saved_pastes')}</p>
+			<FileTextIcon class="text-foreground/20 size-16" />
+			<p class="text-muted-foreground mt-4 text-lg">{$_('no_saved_pastes')}</p>
 		</div>
 	{/if}
 </div>

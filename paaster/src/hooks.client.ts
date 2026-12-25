@@ -1,2 +1,0 @@
-// FlyonUI
-import('flyonui/flyonui');

@@ -1,116 +1,106 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { _ } from '#lib/i18n/index';
-	import { onDestroy } from 'svelte';
-	import { get } from 'svelte/store';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import {
 		cancelPasteShareSession,
 		createPasteShareSession,
 		getPasteShareStatus,
-		sendPasteShareData,
-		type PasteSharePayload
+		sendPasteShareData
 	} from '#lib/client/pasteShare';
-	import { getToast } from '#lib/client/toasts';
-	import SendIcon from 'lucide-svelte/icons/send';
-	import SmartphoneIcon from 'lucide-svelte/icons/smartphone';
-	import CheckCircle2Icon from 'lucide-svelte/icons/check-circle-2';
+	import SendIcon from '@lucide/svelte/icons/send';
+	import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
+	import CheckCircle2Icon from '@lucide/svelte/icons/check-circle-2';
 
 	let {
 		pasteId,
 		masterKey,
-		initialSession = null,
-		active = true,
-		oncancel
+		onclose
 	}: {
 		pasteId: string;
 		masterKey: string;
-		initialSession?: { code: string; expires: string } | null;
-		active?: boolean;
-		oncancel?: () => void;
+		onclose: () => void;
 	} = $props();
 
-	let phase = $state<'idle' | 'showing' | 'awaiting-send' | 'sent'>('idle');
+	type Phase = 'creating' | 'showing' | 'approving' | 'sending' | 'sent' | 'delivered' | 'ended';
 
+	let phase = $state<Phase>('creating');
+	let endedKey = $state('');
+	let sendFailed = $state(false);
 	let code = $state('');
 	let expiresAt = $state(0);
-	let receiverPublicKey = $state<string | null>(null);
 	let now = $state(Date.now());
+	let sendButton = $state<HTMLElement | null>(null);
 
+	let receiverPublicKey: string | null = null;
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
 	let clockTimer: ReturnType<typeof setInterval> | undefined;
-	let pollGeneration = 0;
 	let pollInFlight = false;
+	let destroyed = false;
 
-	const remainingSeconds = $derived(Math.max(0, Math.ceil((expiresAt - now) / 1000)));
+	const remainingTime = $derived.by(() => {
+		const seconds = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+	});
 
-	function startSession(codeValue: string, expiryValue: Date) {
-		code = codeValue;
-		expiresAt = expiryValue.getTime();
+	async function start() {
+		phase = 'creating';
+		sendFailed = false;
 		receiverPublicKey = null;
+
+		const session = await createPasteShareSession();
+		if (destroyed) {
+			if (session) void cancelPasteShareSession(session.code);
+			return;
+		}
+		if (!session) {
+			end('quickShare.generateFailed');
+			return;
+		}
+
+		code = session.code;
+		expiresAt = new Date(session.expires).getTime();
+		now = Date.now();
 		phase = 'showing';
+		pollTimer = setInterval(() => void poll(), 2500);
+		clockTimer = setInterval(() => (now = Date.now()), 1000);
 	}
 
-	$effect(() => {
-		if (!initialSession) return;
-		if (code === initialSession.code) return;
+	function stopTimers() {
+		clearInterval(pollTimer);
+		clearInterval(clockTimer);
+	}
 
-		startSession(initialSession.code, new Date(initialSession.expires));
-	});
-
-	$effect(() => {
-		if (!active) {
-			stopPolling();
-			stopClock();
-			if (code) void cancelPasteShareSession(code);
-			return;
-		}
-
-		if (phase === 'showing' || phase === 'awaiting-send') {
-			startPolling();
-			startClock();
-		}
-	});
-
-	async function generate() {
-		const session = await createPasteShareSession();
-		if (!session) {
-			getToast().error(get(_)('quickShare.generateFailed'));
-			oncancel?.();
-			return;
-		}
-
-		startSession(session.code, new Date(session.expires));
+	function end(messageKey: string) {
+		stopTimers();
+		endedKey = messageKey;
+		phase = 'ended';
 	}
 
 	async function poll() {
-		if (!code || pollInFlight) return;
+		if (pollInFlight) return;
 
-		const generation = pollGeneration;
 		pollInFlight = true;
 		try {
-			if (Date.now() > expiresAt) {
-				await cancel();
-				getToast().error(get(_)('quickShare.expired'));
-				return;
-			}
+			const result = await getPasteShareStatus(code);
+			if (destroyed) return;
 
-			const status = await getPasteShareStatus(code);
-			if (generation !== pollGeneration) return;
-
-			if (!status) {
-				await cancel();
-				getToast().error(get(_)('quickShare.expired'));
-				return;
-			}
-
-			if (status.status === 'completed') {
-				stopPolling();
+			if (result.status === 'not-found') {
+				// The receiver removes the session once it has opened the paste.
+				if (phase === 'sent' && Date.now() < expiresAt) {
+					stopTimers();
+					phase = 'delivered';
+				} else {
+					end('quickShare.receiverEnded');
+				}
+			} else if (result.status === 'completed') {
 				phase = 'sent';
-				return;
-			}
-
-			if (status.receiverPublicKey) {
-				receiverPublicKey = status.receiverPublicKey;
-				phase = 'awaiting-send';
+			} else if (result.status === 'awaiting' && phase === 'showing') {
+				receiverPublicKey = result.receiverPublicKey;
+				phase = 'approving';
+				await tick();
+				sendButton?.focus();
 			}
 		} finally {
 			pollInFlight = false;
@@ -118,119 +108,134 @@
 	}
 
 	async function send() {
-		if (!code || !receiverPublicKey) return;
+		if (phase !== 'approving' || !receiverPublicKey) return;
 
-		const payload: PasteSharePayload = {
-			pasteId,
-			masterKey
-		};
+		sendFailed = false;
+		phase = 'sending';
 
-		const success = await sendPasteShareData(code, receiverPublicKey, payload);
-		if (!success) {
-			await cancel();
-			getToast().error(get(_)('quickShare.sendFailed'));
+		const success = await sendPasteShareData(code, receiverPublicKey, { pasteId, masterKey });
+		// A poll may have already moved things on.
+		if (destroyed || phase !== 'sending') return;
+
+		if (success) {
+			phase = 'sent';
 			return;
 		}
 
-		await poll();
-		if (phase === 'awaiting-send') phase = 'sent';
+		// The upload may have landed even though its response was lost.
+		const result = await getPasteShareStatus(code);
+		if (destroyed || phase !== 'sending') return;
 
-		getToast().success(get(_)('quickShare.sent'));
-	}
-
-	async function cancel() {
-		stopPolling();
-		stopClock();
-		if (code) await cancelPasteShareSession(code);
-		code = '';
-		receiverPublicKey = null;
-		phase = 'idle';
-		oncancel?.();
-	}
-
-	function startPolling() {
-		stopPolling();
-		void poll();
-		pollTimer = setInterval(() => void poll(), 2500);
-	}
-
-	function stopPolling() {
-		pollGeneration++;
-		if (pollTimer) {
-			clearInterval(pollTimer);
-			pollTimer = undefined;
+		if (result.status === 'completed') {
+			phase = 'sent';
+		} else if (result.status === 'not-found') {
+			end('quickShare.receiverEnded');
+		} else {
+			sendFailed = true;
+			phase = 'approving';
+			await tick();
+			sendButton?.focus();
 		}
 	}
 
-	function startClock() {
-		stopClock();
-		now = Date.now();
-		clockTimer = setInterval(() => {
-			now = Date.now();
-		}, 1000);
-	}
-
-	function stopClock() {
-		if (clockTimer) {
-			clearInterval(clockTimer);
-			clockTimer = undefined;
-		}
-	}
+	onMount(() => void start());
 
 	onDestroy(() => {
-		stopPolling();
-		stopClock();
+		destroyed = true;
+		stopTimers();
+		// Closing the dialog revokes the code, unless the paste is already on its way to the receiver.
+		if (phase === 'showing' || phase === 'approving') void cancelPasteShareSession(code);
 	});
 </script>
 
-{#if phase === 'idle'}
-	<div class="flex flex-col gap-4">
-		<button class="btn btn-primary btn-sm w-full" onclick={generate}>
-			<SmartphoneIcon size={16} />
-			{$_('quickShare.generate')}
-		</button>
-	</div>
-{:else}
-	<div class="flex flex-col gap-4">
-		{#if phase === 'showing' || phase === 'awaiting-send'}
-			<div class="flex justify-center gap-2">
-				{#each code.split('') as char, index (index)}
-					<span
-						class="bg-base-content/5 border-base-content/20 text-base-content flex aspect-square max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg border font-mono text-2xl"
-						>{char}</span
-					>
-				{/each}
-			</div>
+{#snippet expiry()}
+	<p class="text-muted-foreground text-center text-xs tabular-nums">
+		{$_('quickShare.expiresIn', { time: remainingTime })}
+	</p>
+{/snippet}
 
-			<p class="text-base-content/70 text-sm">
-				{phase === 'awaiting-send'
-					? $_('quickShare.deviceConnected')
-					: $_('quickShare.waitingForDevice')}
-			</p>
+<div class="flex flex-col gap-4">
+	{#if phase === 'creating'}
+		<div class="flex justify-center py-6"><Spinner class="size-6" /></div>
+	{:else if phase === 'showing'}
+		<p class="text-muted-foreground text-sm">{$_('quickShare.enterOnDevice')}</p>
 
-			<p class="text-base-content/70 text-sm">
-				{$_('quickShare.expiresIn', { seconds: remainingSeconds })}
-			</p>
-
-			<div class="flex gap-2">
-				{#if phase === 'awaiting-send'}
-					<button class="btn btn-primary btn-sm flex-1" onclick={send}>
-						<SendIcon size={16} />
-						{$_('quickShare.send')}
-					</button>
+		<div
+			role="img"
+			aria-label={code.split('').join(' ')}
+			class="flex items-center justify-center gap-1.5 sm:gap-2"
+		>
+			{#each code.split('') as char, index (index)}
+				{#if index === 4}
+					<span class="bg-border h-0.5 w-2 shrink-0 rounded-full"></span>
 				{/if}
-				<button class="btn btn-ghost btn-sm flex-1" type="button" onclick={cancel}>
-					{$_('quickShare.cancel')}
-				</button>
-			</div>
-		{:else if phase === 'sent'}
-			<div class="text-primary flex items-center justify-center gap-2">
-				<CheckCircle2Icon size={20} />
-				<span>{$_('quickShare.sent')}</span>
-			</div>
-			<button class="btn btn-soft btn-sm w-full" type="button" onclick={() => void cancel()}>
-				{$_('quickShare.done')}
-			</button>
-		{/if}
-	</div>
-{/if}
+				<span
+					class="bg-foreground/5 border-border text-foreground flex aspect-square max-w-12 min-w-0 flex-1 items-center justify-center rounded-lg border font-mono text-xl sm:text-2xl"
+				>
+					{char}
+				</span>
+			{/each}
+		</div>
+
+		<p role="status" class="flex items-center justify-center gap-2 text-sm">
+			<Spinner class="size-4" />
+			{$_('quickShare.waitingForDevice')}
+		</p>
+		{@render expiry()}
+	{:else if phase === 'approving' || phase === 'sending'}
+		<div role="status" class="flex flex-col items-center gap-2 py-2 text-center">
+			<SmartphoneIcon class="text-primary size-8" />
+			<p class="font-medium">{$_('quickShare.deviceConnected')}</p>
+			<p class="text-muted-foreground text-sm">{$_('quickShare.approveHint')}</p>
+			{#if sendFailed}
+				<p class="text-destructive text-sm">{$_('quickShare.sendFailed')}</p>
+			{/if}
+		</div>
+
+		<div class="flex gap-2">
+			<Button
+				variant="secondary"
+				size="lg"
+				class="flex-1"
+				disabled={phase === 'sending'}
+				onclick={onclose}
+			>
+				{$_('quickShare.dontSend')}
+			</Button>
+			<Button
+				bind:ref={sendButton}
+				size="lg"
+				class="flex-1"
+				disabled={phase === 'sending'}
+				onclick={send}
+			>
+				{#if phase === 'sending'}
+					<Spinner class="size-4" />
+					{$_('quickShare.sending')}
+				{:else}
+					<SendIcon size={16} />
+					{$_('quickShare.send')}
+				{/if}
+			</Button>
+		</div>
+		{@render expiry()}
+	{:else if phase === 'sent' || phase === 'delivered'}
+		<div role="status" class="flex flex-col items-center gap-2 py-2 text-center">
+			{#if phase === 'sent'}
+				<Spinner class="size-8" />
+				<p class="font-medium">{$_('quickShare.sent')}</p>
+			{:else}
+				<CheckCircle2Icon class="text-primary size-8" />
+				<p class="font-medium">{$_('quickShare.delivered')}</p>
+			{/if}
+		</div>
+		<Button variant="secondary" size="lg" class="w-full" onclick={onclose}>
+			{$_('quickShare.done')}
+		</Button>
+	{:else}
+		<p role="status" class="py-2 text-center text-sm">{$_(endedKey)}</p>
+		<Button size="lg" class="w-full" onclick={() => void start()}>
+			{$_('quickShare.generate')}
+		</Button>
+	{/if}
+</div>
